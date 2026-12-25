@@ -59,7 +59,7 @@ One entry stands on each line as JSON, each with what grew out of it behind it.
 
 ## In a project of one's own
 
-It needs CMake 3.16 and a compiler for C++17, and nothing else. A CMake project takes the folder with `add_subdirectory(latentverse)`, links the target `graph` and includes `graph.h`. The example and the tests are only built when this repository is the project.
+It needs CMake 3.16 and a compiler for C++17, and nothing else. A CMake project takes the folder with `add_subdirectory(latentverse)`, links the target `graph` and includes `graph.h`. There, the example and the tests are built only with `-DLATENTVERSE_TESTS=ON`.
 
 ## License
 
