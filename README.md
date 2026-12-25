@@ -1,11 +1,17 @@
-# Graphs of entries from one seed
+# latentverse
 
-This folder constructs a graph from one number and brings whatever a source states into one form. What appears at a place depends on the seed and the names on the way there, and never on the order in which somebody looked. It knows nothing about any subject: a module brings that along. [A family over some generations](family/family.cpp) is the example, with ten rules. Star systems are a larger one.
+The graph behind [Splativerse](https://github.com/splativerse/splativerse). It builds entries out of entries by rules, brings data from any source into one form, and gives the same answer wherever and in whatever order you look.
+
+- An entry has a name, values with a unit, and for each value where it comes from: stated by somebody, drawn from a seed, or following from others.
+- Nothing is changed in place. Whoever says something new says it under their own name, and what follows from it is worked out again.
+- It knows nothing of stars, planets or plants. Plugins bring those along, as modules.
+
+One number is enough for a whole graph. What appears at a place depends on that seed and the names on the way there. A module says what kinds of entries there are. [A family over some generations](family/family.cpp) is the example, with ten rules. Star systems are a larger one, in [bodies](https://github.com/splativerse/bodies).
 
 ```sh
-cmake -S tools/graph -B build-graph && cmake --build build-graph && ctest --test-dir build-graph
-./build-graph/family 3 --table
-./build-graph/family 3 --set c1.genes=bb --why c1.c1.eyes
+cmake -B build && cmake --build build && ctest --test-dir build
+./build/family 3 --table
+./build/family 3 --set c1.genes=bb --why c1.c1.eyes
 ```
 
 ## What a module brings
@@ -50,3 +56,11 @@ One entry stands on each line as JSON, each with what grew out of it behind it.
 [checks.h](checks.h) holds what has to be true for any module: any order of asking, a new property, one changed cause, out and in again, kept, any entry as the root. The test of a module calls it with a few stated values of its own.
 
 [form.cpp](form.cpp) is the only file that knows how the data is written and read.
+
+## In a project of one's own
+
+It needs CMake 3.16 and a compiler for C++17, and nothing else. A CMake project takes the folder with `add_subdirectory(latentverse)`, links the target `graph` and includes `graph.h`. The example and the tests are only built when this repository is the project.
+
+## License
+
+MIT, see [LICENSE](LICENSE).

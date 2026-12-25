@@ -1,8 +1,8 @@
 # The core. A program links graph and brings a module. Built alone, it comes with its
 # example and tests:
-#   cmake -S tools/graph -B build-graph && cmake --build build-graph && ctest --test-dir build-graph
+#   cmake -B build && cmake --build build && ctest --test-dir build
 cmake_minimum_required(VERSION 3.16)
-project(graph CXX)
+project(latentverse CXX)
 if(NOT CMAKE_BUILD_TYPE)
     set(CMAKE_BUILD_TYPE Release CACHE STRING "" FORCE)
 endif()
