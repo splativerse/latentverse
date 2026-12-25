@@ -1,11 +1,14 @@
-// A star, its planets and their moons as a graph of named properties.
+// A graph of entries that grow out of each other, worked out from one number.
 //
-// Every property is a row of one table (rules.cpp): a name, a unit, the bodies
-// that have it, where it comes from, and a formula. A formula asks for what it
-// needs, for its own body or the one it goes around, and the answers are worked
-// out when asked. So no order is written down anywhere, and none can matter.
+// This folder knows how, and not what: a module brings the kinds of entries, what
+// grows out of what, the rules, the units and the words (see Module).
 //
-// A dice roll is a function of the body's seed and the property's name. There is
+// Every property is a row of the module's table: a name, a unit, the kinds that
+// have it, where it comes from, and a formula. A formula asks for what it needs,
+// of its own entry or of another, and the answers are worked out when asked. So
+// no order is written down anywhere, and none can matter.
+//
+// A dice roll is a function of the entry's seed and the property's name. There is
 // no stream of numbers, so a new property moves no old one.
 #pragma once
 #include <cmath>
@@ -18,8 +21,8 @@
 
 namespace graph {
 
-enum Kind : unsigned { Star = 1, Planet = 2, Moon = 4 };
-const char* nameOf(Kind kind);
+// Kinds as bits, so that a rule can name several.
+using Kinds = unsigned;
 
 // Where a value comes from. A formula does not say it: a value is drawn if its
 // formula rolled dice, and follows if it did not.
@@ -47,116 +50,151 @@ struct Value {
 struct Limits { double least = -HUGE_VAL, most = HUGE_VAL; std::string beside; bool hold(double x) const { return x >= least && x <= most; } };
 
 class Ask;
-class System;
-struct Body;
-// Names of what observers bring along. They stand here once, so that they are easy to change.
-namespace named {
-constexpr const char *leastMass = "least-mass", *view = "view", *transits = "transits", *foundPull = "found-pull", *foundPeriod = "found-period", *fits = "fits";
-}
+class Graph;
+struct Entry;
 struct Rule {
     std::string name;
     std::string unit;                  // empty for shares and words
-    unsigned bodies;                   // which kinds have it
+    Kinds kinds;                       // which have it
     std::string from;                  // the odds or the relation, with its source
     std::function<Value(Ask&)> work;
-    std::function<bool(System&, Body&)> shown = {}; // rows that most bodies have no use for. Without it a row is always printed
+    std::function<bool(Graph&, Entry&)> shown = {}; // rows that most entries have no use for. Without it a row is always printed
 };
-std::vector<Rule> rules();             // rules.cpp
-// Goes up when odds or relations change, so that a seed gives another system.
-constexpr int version = 3;
+struct Kind {
+    Kinds bit = 0;
+    std::string name;                  // as the data has it
+    Kinds child = 0;                   // the kind that grows out of it, or none
+    std::string count = {}, letter = {};         // its property that says how many may begin, and their ids: letter and number, after the id of the parent
+};
+struct Unit { std::string property, to, from; double times; }; // property: empty if it holds for all
+struct Column { std::string head, unit; bool left; std::function<std::string(Graph&, Entry&)> cell; };
 
-struct Body {
+// All that a subject brings along. The names in it are its own.
+struct Module {
+    std::string program;               // what people call it by
+    int version = 1;                   // goes up when odds or relations change, so that a seed gives another graph
+    std::string root;                  // the id of the entry that all others grow out of. Its kind is the first one
+    std::vector<Kind> kinds;
+    std::vector<Rule> rules;
+    std::vector<Unit> units;           // what a person may write, beside the units of the table
+    std::string there;                 // the property that says whether an entry is there, or why not
+    std::string order;                 // the property that sorts what grows out of one entry
+    std::vector<std::string> placing;  // whoever states one of these wants the entry to be there
+    std::function<void(Graph&, Entry&, std::vector<std::string>&)> check = {}; // adds what contradicts itself in one entry
+    // For people
+    std::vector<Column> columns;
+    std::function<std::string(Graph&)> title;
+    std::string rank;                  // the table goes by this property, the largest first
+    std::string ranked, ordered;       // both orders in words
+    std::string example, examples;     // of a stated value, and more of them
+
+    const Kind& kind(Kinds bit) const;
+    const Rule* rule(Kinds kind, const std::string& name) const; // or null
+};
+
+struct Entry {
     std::string id;
-    Kind kind = Star;
-    Body* parent = nullptr;
+    Kinds kind = 0;
+    Entry* parent = nullptr;
     uint64_t seed = 0;
     bool pinned = false;               // somebody put it there, so it never gives way
     std::map<std::string, Value> stated;
     std::string beside;
     std::map<std::string, Limits> limits;
     std::map<std::string, Value> given; // drawn once, and kept in a file since
-    std::vector<std::unique_ptr<Body>> around; // what goes around it, made when first asked for
+    std::vector<std::unique_ptr<Entry>> children; // made when first asked for
     bool made = false;
     struct Known { Value value; int state = 0; double dice = -1; std::vector<std::string> asked; std::string said; }; // said: a remark for --why
     std::map<std::string, Known> known;
+    const std::map<std::string, const Rule*>* rules = nullptr; // of its kind
 };
 
-// What somebody states about one body. An id that the seed does not make is a
-// body of its own.
+// What somebody states about one entry. An id that the seed does not make is an
+// entry of its own.
 struct Statement { std::string id, parent; std::map<std::string, Value> values, given; std::string beside; std::map<std::string, Limits> limits; }; // beside: what nobody here knows, passed on word for word
 
-class System {
+// Who grows out of whom, by the ids alone and what was stated about them.
+struct Ids {
+    const Module* module;
+    std::map<std::string, std::string> stated = {}; // the parent of an id
+    std::string parentOf(const std::string& id, int deep = 0) const; // empty if nothing gives it
+    Kinds kindOf(const std::string& id, int deep = 0) const;         // 0 if nothing gives it
+    static std::string child(const Module& module, const std::string& parent, const Kind& kind, int number);
+    // Whether a seed gives this id by itself, once there are enough of them.
+    bool grown(const std::string& id, const std::string& parent) const;
+};
+
+class Graph {
   public:
-    System(uint64_t seed, std::vector<Statement> statements = {}, std::vector<Rule> table = rules());
-    // A kept system: its bodies are those of the file and no others, and what was
-    // drawn then counts as given. What follows is worked out by today's relations.
-    // kept says when and by which version, for people.
-    System(uint64_t seed, std::vector<Statement> statements, std::string kept) : System(seed, std::move(statements)) { this->kept = std::move(kept); }
-    std::string kept;
-    const std::vector<Rule>& table() const { return rows; }
-    Body& star() { return *root; }
-    // Worked out once, and kept.
-    const Value& get(Body& body, const std::string& name);
-    // Everything that goes around a body, also what found no room.
-    const std::vector<std::unique_ptr<Body>>& around(Body& body);
-    // The star, each planet from the inside out, and after it its moons.
-    std::vector<Body*> bodies(bool all = false);
-    Body* find(const std::string& id);
-    // What contradicts itself, for example a stated star older than it can get.
-    // Nothing is changed because of it.
-    std::vector<std::string> conflicts();
+    // The module has to outlive the graph. With kept, which says when and by which
+    // version for people, the entries are those of the statements and no others, and
+    // what was drawn then counts as given. What follows is worked out by today's relations.
+    Graph(const Module& module, uint64_t seed, std::vector<Statement> statements = {}, std::string kept = {});
+    const Module& module;
     uint64_t seed;
     std::vector<Statement> statements;
+    std::string kept;
+    Entry& root() { return *top; }
+    // Worked out once, and kept.
+    const Value& get(Entry& entry, const std::string& name);
+    bool there(Entry& entry);
+    // Everything that may grow out of an entry, also what found no room.
+    const std::vector<std::unique_ptr<Entry>>& children(Entry& entry);
+    // The root and all that grew out of it, each with its own behind it.
+    std::vector<Entry*> entries(bool all = false);
+    // Works out only the way to this entry and what the rules on it ask for.
+    Entry* find(const std::string& id);
+    // What contradicts itself. Nothing is changed because of it.
+    std::vector<std::string> conflicts();
 
   private:
-    std::vector<Rule> rows;
-    std::map<std::string, size_t> index[8]; // by kind
-    std::unique_ptr<Body> root;
-    Value within(Body& body, Body::Known& known, const Rule& rule, const Limits& limits);
+    Ids ids;
+    std::map<Kinds, std::map<std::string, const Rule*>> index;
+    std::unique_ptr<Entry> top;
+    Value within(Entry& entry, Entry::Known& known, const Rule& rule, const Limits& limits);
     friend class Ask;
 };
 
 // What a formula sees.
 class Ask {
   public:
-    Ask(System& system, Body& body, Body::Known& to, const std::string& name) : system(system), body(body), to(to), name(name) {}
-    double operator()(const char* property) { return number(body, "", property); }
-    double up(const char* property) { return number(*body.parent, body.parent->id + ".", property); }
-    double star(const char* property) { return number(system.star(), "star.", property); }
-    const Value& value(const char* property) { return value(body, "", property); }
-    const Value& starValue(const char* property) { return value(system.star(), "star.", property); }
-    const Value& upValue(const char* property) { return value(*body.parent, body.parent->id + ".", property); }
-    Kind kind() const { return body.kind; }
-    Kind upKind() const { return body.parent->kind; }
-    bool pinned() const { return body.pinned; }
-    // Whether somebody gave this value of the body, so that others can follow from it.
-    bool stated(const char* property) const { return body.stated.count(property) || body.given.count(property); }
-    // What goes around this body, and what somebody gave of one of them, or null.
-    std::vector<Body*> around();
-    static const Value* given(const Body& of, const char* property);
-    double of(Body& other, const char* property) { return number(other, other.id + ".", property); }
-    const Body& self() const { return body; }
-    bool starStates(const char* property) { return given(system.star(), property) != nullptr; }
+    Ask(Graph& graph, Entry& entry, Entry::Known& to, const std::string& name) : graph(graph), entry(entry), to(to), name(name) {}
+    double operator()(const char* property) { return number(entry, "", property); }
+    double up(const char* property) { return number(parent(), parent().id + ".", property); }
+    double root(const char* property) { return number(graph.root(), graph.root().id + ".", property); }
+    double of(Entry& other, const char* property) { return number(other, other.id + ".", property); }
+    const Value& value(const char* property) { return value(entry, "", property); }
+    const Value& upValue(const char* property) { return value(parent(), parent().id + ".", property); }
+    const Value& rootValue(const char* property) { return value(graph.root(), graph.root().id + ".", property); }
+    Kinds kind() const { return entry.kind; }
+    bool pinned() const { return entry.pinned; }
+    const Entry& self() const { return entry; }
+    // Whether somebody gave this value of the entry, so that others can follow from it.
+    bool stated(const char* property) const { return entry.stated.count(property) || entry.given.count(property); }
+    // What somebody gave of an entry, or null.
+    static const Value* given(const Entry& of, const char* property);
+    bool rootStates(const char* property) { return given(graph.root(), property) != nullptr; }
     void say(const std::string& what) { to.said = what; }
-    // One number from 0 to 1 for this body and this property, always the same.
+    // One number from 0 to 1 for this entry and this property, always the same.
     double dice();
-    // The heavier neighbors that have room, heaviest first. Stated ones come
-    // before all others.
-    struct Neighbor { std::string id; double mass, orbit, eccentricity, hydrogen; };
-    std::vector<Neighbor> heavier();
-    int count(); // of what goes around this body and has room
+    std::vector<Entry*> children();
+    int count(); // of the children that are there
+    // Entries beside this one are settled one after the other: stated ones before all
+    // others, then by weight, the heaviest first. These went before and found a place.
+    std::vector<Entry*> ahead(const char* weight, const char* fits);
     void note(bool outside, const std::string& what) { if (outside) remark = what; }
     std::string remark;
 
   private:
-    System& system;
-    Body& body;
-    Body::Known& to;
+    Graph& graph;
+    Entry& entry;
+    Entry::Known& to;
     std::string name;
-    double forced = -1; // the dice of a trial, see System::within
-    friend class System;
-    const Value& value(Body& of, const std::string& label, const char* property);
-    double number(Body& of, const std::string& label, const char* property);
+    double forced = -1; // the dice of a trial, see Graph::within
+    friend class Graph;
+    Entry& parent() const;
+    const Value& value(Entry& of, const std::string& label, const char* property);
+    double number(Entry& of, const std::string& label, const char* property);
 };
 
 // Integer hashes, the same on every machine.
@@ -164,13 +202,19 @@ uint64_t mixed(uint64_t x);
 uint64_t keyed(uint64_t seed, const std::string& name);
 
 // form.cpp: how it is written and read. All of it is in that file.
-std::string asLines(System& system, bool all = false, const std::string& at = {}); // at: one body, what it goes around, and all below it
-std::string asTable(System& system, bool byWell, const std::string& at = {});
-std::string why(System& system, const std::string& id, const std::string& property);
+std::string asLines(Graph& graph, bool all = false, const std::string& at = {}); // at: one entry, its parent, and all below it
+std::string asTable(Graph& graph, bool byRank, const std::string& at = {});
+std::string why(Graph& graph, const std::string& id, const std::string& property);
 struct Read { uint64_t seed = 1; std::vector<Statement> statements; std::vector<std::string> remarks; std::string about, kept; };
-// about: lines without a body, such as a title, as they came. kept: see System
-Read fromLines(const std::string& text); // throws a runtime_error that names the line
-void state(Read& to, const std::string& assignment); // body.property=value
-std::string keeping(const std::string& date); // the first line of a kept file
+// about: lines without an entry, such as a title, as they came. kept: see Graph
+Read fromLines(const Module& module, const std::string& text); // throws a runtime_error that names the line
+void state(const Module& module, Read& to, const std::string& assignment); // id.property=value
+std::string keeping(const Module& module, const std::string& date); // the first line of a kept file
+// For the cells of a table: three digits that count, and ! behind a stated value.
+std::string three(double x);
+std::string cell(Graph& graph, Entry& entry, const char* property, double times = 1);
+
+// program.cpp: the command line of a module.
+int run(const Module& module, int count, char** given);
 
 } // namespace graph
