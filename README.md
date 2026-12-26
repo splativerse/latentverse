@@ -14,6 +14,31 @@ cmake -B build && cmake --build build && ctest --test-dir build
 ./build/family 3 --set c1.genes=bb --why c1.c1.eyes
 ```
 
+## Inspect the registered graph
+
+The executable exports its own module. A separate schema file would go stale.
+The following commands use the family example. Every application using `graph::run` has the same switches.
+
+```sh
+./build/family --schema > family-schema.json
+./build/family 3 --inspect c1.eyes
+./build/family 3 --set c1.eyes=green --inspect c1.eyes
+```
+
+`--schema` emits one JSON object without generating a population.
+Its format version describes the export. The module version describes its generation rules.
+In C++, use `schemaOf(module, &providers)` to include a point registry, or `schemaOf(module)` without one.
+
+- `root`, `kinds` and `edges` describe legal parent and child kinds. Each generated relationship names a count rule and ID prefix. Explicit attachments need neither. The module's `presence` rule decides which candidates exist and `order` sorts siblings.
+- `properties` gives each rule's applicable kinds, unit, stated numeric range when declared, explanation, optional output part and conditional output flag. A missing bound is unbounded. `conversions` lists unit factors. `placing` lists statements that pin a generated candidate.
+- `providers` lists transient properties, their applicable kinds, units and footprint support. Provider callbacks and rule formulas remain executable code.
+- `mutations` describes the core input model. `state` applies a statement to input before graph construction. Read the input again to recompute what follows. Keeping a world preserves its membership and retained draws. There is no general in-place edit API.
+
+`--inspect ID.NAME` reports the resolved value, parent, origin and direct property reads recorded by `Ask` for that evaluation.
+An observed dependency is conditional on this input. Setting the result directly can remove every read.
+Use the ordinary JSON Lines output for actual entries and their parent IDs, and `--why` for a human explanation.
+Validating arbitrary C++ rules still requires evaluating them.
+
 ## What a module brings
 
 A module is one `graph::Module` ([graph.h](graph.h)), filled in C++:

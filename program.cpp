@@ -28,6 +28,8 @@ static std::string usageOf(const Module& m) {
   --why ID.NAME     where one value comes from
   --all             also candidates that found no room, and why
   --rules           the table of all properties
+  --schema          export registered kinds, edges and rules as JSON
+  --inspect ID.NAME explain one value and its direct reads as JSON
   --find CONDITIONS which entries hold all of them, in the seeds from 1 on, or in what
                     - reads: NAME=WORD, NAME<NUMBER, or NAME for some of it. With
                     "NAME: " before them it has a name. Several --find are one search
@@ -38,9 +40,11 @@ static std::string usageOf(const Module& m) {
 }
 
 int run(const Module& module, int count, char** given) try {
+    if (count == 2 && std::string(given[1]) == "--schema")
+        return std::fputs(schemaOf(module).c_str(), stdout), 0;
     Read read;
     std::vector<std::string> said, asked;
-    std::string at;
+    std::string at, inspected;
     std::set<std::string> parts;
     std::vector<Query> queries;
     uint64_t seeds = 1000, most = 200;
@@ -69,6 +73,11 @@ int run(const Module& module, int count, char** given) try {
             if (n.empty() || n.size() > 9 || n.find_first_not_of("0123456789") != std::string::npos || (a == "--seeds" && !std::stoul(n))) throw std::runtime_error(a + " wants a whole number");
             (a == "--seeds" ? seeds : most) = std::stoul(n);
         }
+        else if (a == "--inspect") {
+            if (!inspected.empty()) throw std::runtime_error("inspect one property at a time");
+            inspected = next();
+            if (inspected.find('.') == std::string::npos) throw std::runtime_error("use --inspect ID.NAME");
+        }
         else if (a == "--why") asked.push_back(next());
         else if (a == "--table") table = true;
         else if (a == "--" + module.order) ordered = true;
@@ -78,6 +87,8 @@ int run(const Module& module, int count, char** given) try {
         else if (!a.empty() && a.find_first_not_of("0123456789") == std::string::npos) read.seed = std::strtoull(a.c_str(), nullptr, 10);
         else return std::fprintf(stderr, "%s is not known.\n\n%s", a.c_str(), usageOf(module).c_str()), 2;
     }
+    if (!inspected.empty() && (rules || table || ordered || all || keep || !asked.empty() || !queries.empty() || !at.empty()))
+        throw std::runtime_error("--inspect accepts only a seed or input, --with and --set");
     if (rules) {
         for (const auto& r : module.rules) {
             std::string who;
@@ -97,6 +108,11 @@ int run(const Module& module, int count, char** given) try {
     }
     Graph graph(module, read.seed, read.statements, read.kept);
     graph.parts = parts;
+    if (!inspected.empty()) {
+        const auto dot = inspected.rfind('.');
+        std::fputs(inspect(graph, inspected.substr(0, dot), inspected.substr(dot + 1)).c_str(), stdout);
+        return 0;
+    }
     for (const auto& a : asked) {
         const size_t dot = a.rfind('.');
         if (dot == std::string::npos) throw std::runtime_error(a + ": write it as " + module.example.substr(0, module.example.find('=')));

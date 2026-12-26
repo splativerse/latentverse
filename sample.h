@@ -24,6 +24,7 @@ struct Provider {
 class Providers {
     std::map<std::string, Provider> rules;
 public:
+    const auto& registered() const { return rules; }
     void add(Provider rule) {
         const auto name = rule.name;
         const auto dot = name.find('.');

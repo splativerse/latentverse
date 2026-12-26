@@ -228,6 +228,9 @@ uint64_t keyed(uint64_t seed, const std::string& name);
 // form.cpp: how it is written and read. All of it is in that file.
 std::string asLines(Graph& graph, bool all = false, const std::string& at = {}); // at: one entry, its parent, and all below it
 std::string asTable(Graph& graph, bool byRank, const std::string& at = {});
+class Providers;
+std::string schemaOf(const Module& module, const Providers* providers = nullptr);
+std::string inspect(Graph& graph, const std::string& id, const std::string& property);
 std::string why(Graph& graph, const std::string& id, const std::string& property);
 struct Read { uint64_t seed = 1; std::vector<Statement> statements; std::vector<std::string> remarks; std::string about, kept; };
 // about: lines without an entry, such as a title, as they came. kept: see Graph
