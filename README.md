@@ -21,6 +21,7 @@ The following commands use the family example. Every application using `graph::r
 
 ```sh
 ./build/family --schema > family-schema.json
+python3 schema.py < family-schema.json > family-schema.html
 ./build/family 3 --inspect c1.eyes
 ./build/family 3 --set c1.eyes=green --inspect c1.eyes
 ```
