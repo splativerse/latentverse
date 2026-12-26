@@ -61,6 +61,12 @@ An empty growth count generates no entries and reserves no numbered IDs.
 A named child supplies `id`, `kind` and a `parent` (the root by default).
 The graph rejects duplicate kind names and bits, unknown parent bits and invalid parent relationships in JSON Lines.
 
+For generated children, first register a parent count rule, then call `module.offer({bit, "cloud"}, parents, "cloud-count", "cloud")`.
+The prefix reserves numbered child IDs within those parents. Supply a bounded nonnegative integer count, a presence rule for each candidate and the other rules for its kind.
+A candidate may ask about the parent's facts before making a seeded draw. Return `Value::nothing(reason)` from the presence rule when it has no place.
+Use stable names for each independent draw. A kept graph retains its list of entries, so adding a generator does not populate it retroactively.
+Both registration helpers compose an ordinary C++ module before construction. No native libraries are loaded from world files.
+
 Use [sample.h](sample.h) for properties that vary with the observer's point or time.
 `Graph::get` remains the source of facts for an entry. Sampling leaves those facts and the saved graph unchanged.
 

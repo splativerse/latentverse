@@ -47,6 +47,23 @@ void Module::attach(Kind child, Kinds parents) {
     for (auto& k : kinds) if (k.bit & parents) k.growths.push_back({bit, "", ""});
 }
 
+void Module::offer(Kind child, Kinds parents, const std::string& count, const std::string& letter) {
+    if (count.empty() || letter.empty() || letter.find_first_of(".0123456789") != std::string::npos)
+        throw std::invalid_argument("invalid growth for " + child.name);
+    for (const auto& k : kinds) if (k.bit & parents) {
+        if (!rule(k.bit, count)) throw std::invalid_argument(k.name + " needs " + count);
+        for (const auto& growth : k.growths) if (growth.letter == letter)
+            throw std::invalid_argument("duplicate growth prefix " + letter);
+    }
+    if (parents & child.bit) throw std::invalid_argument("an offer needs an existing parent");
+    attach(std::move(child), parents);
+    for (auto& k : kinds) if (k.bit & parents) {
+        auto& growth = k.growths.back();
+        growth.count = count;
+        growth.letter = letter;
+    }
+}
+
 const Kind& Module::kind(Kinds bit) const {
     for (const Kind& k : kinds) if (k.bit == bit) return k;
     throw std::runtime_error(program + " has no kind " + std::to_string(bit));

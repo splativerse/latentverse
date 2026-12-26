@@ -31,6 +31,8 @@ int main() {
     check(refuses([&]{ other.attach({person, "duplicate"}, person); }), "duplicate bit");
     check(refuses([&]{ other.attach({4, "founder"}, person); }), "duplicate kind");
     check(refuses([&]{ other.attach({4, "guest"}, 8); }), "unknown parent");
+    check(refuses([&]{ other.offer({4, "guest"}, person, "births", "c"); }), "prefix collision");
+    check(refuses([&]{ other.offer({4, "guest"}, person, "missing", "guest"); }), "unknown count");
     const auto id = g.root().id;
     Sample a(g, p, {id, {3, 0, 0}});
     check(a.get(id, "other.twice").number == 6 && a.get(id, "test.x").number == 3 && calls == 1, "one request, one evaluation");

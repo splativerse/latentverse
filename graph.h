@@ -103,6 +103,9 @@ struct Module {
 
     // Register a named child type on a module before constructing its graphs.
     void attach(Kind child, Kinds parents);
+    // A parent rule supplies the number of candidates. Each child has its
+    // own presence rule, including a reason when it cannot exist.
+    void offer(Kind child, Kinds parents, const std::string& count, const std::string& letter);
     const Kind& kind(Kinds bit) const;
     const Rule* rule(Kinds kind, const std::string& name) const; // or null
 };
