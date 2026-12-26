@@ -1,0 +1,33 @@
+name: Tests
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: ${{ matrix.compiler }}
+    runs-on: ubuntu-26.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {compiler: GCC, command: g++}
+          - {compiler: Clang, command: clang++}
+    env:
+      CXX: ${{ matrix.command }}
+      CXXFLAGS: -Werror
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - run: command -v ${{ matrix.command }} cmake || { sudo apt-get update -q; sudo apt-get install -y -q --no-install-recommends cmake ${{ matrix.compiler == 'GCC' && 'g++' || 'clang' }}; }
+      - run: cmake -B build
+      - run: cmake --build build --parallel
+      - run: ctest --test-dir build --output-on-failure --no-tests=error

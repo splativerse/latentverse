@@ -2,8 +2,65 @@
 
 The graph behind [Splativerse](https://github.com/splativerse/splativerse). It builds entries out of entries by rules, brings data from any source into one form, and gives the same answer wherever and in whatever order you look.
 
-**It is being set up.** The code still lives in [aaronsb/ray](https://github.com/aaronsb/ray) and moves here with its history.
-
 - An entry has a name, values with a unit, and for each value where it comes from: stated by somebody, drawn from a seed, or following from others.
 - Nothing is changed in place. Whoever says something new says it under their own name, and what follows from it is worked out again.
-- It knows nothing of stars, planets or plants. The plugins bring those along.
+- It knows nothing of stars, planets or plants. Plugins bring those along, as modules.
+
+One number is enough for a whole graph. What appears at a place depends on that seed and the names on the way there. A module says what kinds of entries there are. [A family over some generations](family/family.cpp) is the example, with ten rules. Star systems are a larger one, in [bodies](https://github.com/splativerse/bodies).
+
+```sh
+cmake -B build && cmake --build build && ctest --test-dir build
+./build/family 3 --table
+./build/family 3 --set c1.genes=bb --why c1.c1.eyes
+```
+
+## What a module brings
+
+A module is one `graph::Module` ([graph.h](graph.h)), filled in C++:
+
+- **kinds:** the root's kind first. Each names what grows out of it: a kind, the property that says how many may begin there, and the letter for their ids: `c1.c2` is the second child of the first. Several kinds may grow side by side. A kind may grow out of itself, as people do. Then a rule has to end it.
+- **rules:** the table of properties. A row has a name, a unit, the kinds that have it, its odds or relation with the source, and a formula.
+- **there:** the property that says whether an entry is there, or why not. **order** sorts the entries that grow out of one.
+- **placing:** whoever states one of these properties wants the entry to be there, so it goes before all that is drawn.
+- **part:** a rule that takes long can name one. It is printed only with `--with PART`, and worked out whenever another rule asks.
+- **ranges** of what a person may state, such as a mass above 0. What lies outside is refused with the range.
+- **units** that a person may write, a **check** for what contradicts itself, and the **columns** of the table for people.
+
+`graph::run(module, count, given)` is the whole command line.
+
+## How a formula asks
+
+A formula gets an `Ask` and asks for what it needs: `a("mass")` of its own entry, `a.up("mass")` of the parent, `a.root("age")` of the root, `a.of(other, "mass")` of any other. The answer is worked out then, once. Nobody writes down an order, and a circle is an error. `a.dice()` gives one number from 0 to 1 that depends only on the entry and the property, so a new property moves no old value. A value is drawn if its formula rolled dice, and follows if it did not. It is a number, a word or a list of numbers.
+
+`a.ahead("mass", "fits")` lists the entries beside this one that were settled before it, stated ones first and then the heaviest, as far as they found a place. That is how some give way to others.
+
+`find("c1.c2")` works out only the way there and what the rules ask for. Printing works out all of it.
+
+## The form
+
+One entry stands on each line as JSON, each with what grew out of it behind it.
+
+```json
+{"id":"c1.c2","kind":"child","parent":"c1","born":{"value":1771,"unit":"year","origin":"drawn"}}
+```
+
+- **Origin** is `stated`, `drawn` or `follows`. What does not exist has `"value":null` and the reason under `none`. A `note` says where a relation was used outside of its range.
+- **Read again,** only what is stated counts, and the rest is worked out anew. A bare `"born":1771` is a stated value, and `"age":"30 month"` brings its unit.
+- **An id of one's own** joins the others. Without a `parent` it grows out of the root.
+- **`least` and `most`** beside `"value":null` are limits: the value is drawn once, from the part of its odds that lies within them.
+- **`kept`** with a date in the first line keeps all entries and drawn values as they are, also under a later version.
+- **What nobody knows** beside a stated value, such as `source`, comes out again word for word.
+
+## Tests
+
+[checks.h](checks.h) holds what has to be true for any module: any order of asking, a new property, one changed cause, out and in again, kept, any entry as the root. The test of a module calls it with a few stated values of its own.
+
+[form.cpp](form.cpp) is the only file that knows how the data is written and read.
+
+## In a project of one's own
+
+It needs CMake 3.16 and a compiler for C++17, and nothing else. A CMake project takes the folder with `add_subdirectory(latentverse)`, links the target `graph` and includes `graph.h`. There, the example and the tests are built only with `-DLATENTVERSE_TESTS=ON`.
+
+## License
+
+MIT, see [LICENSE](LICENSE).
