@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <stdexcept>
+#include <utility>
 
 namespace graph {
 
@@ -32,6 +33,20 @@ static double settled(double x) {
     return x;
 }
 
+void Module::attach(Kind child, Kinds parents) {
+    if (!child.bit || (child.bit & (child.bit - 1)) || child.name.empty() || !parents)
+        throw std::invalid_argument("invalid child kind " + child.name);
+    Kinds known = child.bit;
+    for (const auto& k : kinds) {
+        if (k.bit == child.bit || k.name == child.name) throw std::invalid_argument("duplicate kind " + child.name);
+        known |= k.bit;
+    }
+    if (parents & ~known) throw std::invalid_argument("unknown parent kind for " + child.name);
+    const auto bit = child.bit;
+    kinds.push_back(std::move(child));
+    for (auto& k : kinds) if (k.bit & parents) k.growths.push_back({bit, "", ""});
+}
+
 const Kind& Module::kind(Kinds bit) const {
     for (const Kind& k : kinds) if (k.bit == bit) return k;
     throw std::runtime_error(program + " has no kind " + std::to_string(bit));
@@ -46,6 +61,7 @@ std::string Ids::child(const Module& module, const std::string& parent, const Gr
 const Growth* Ids::grown(const std::string& id, const std::string& parent) const {
     const Kinds of = kindOf(parent);
     if (of) for (const Growth& g : module->kind(of).growths) {
+        if (g.count.empty()) continue;
         const std::string begin = child(*module, parent, g, 0); // ends with one digit
         if (id.size() >= begin.size() && !id.compare(0, begin.size() - 1, begin, 0, begin.size() - 1) && id.find_first_not_of("0123456789", begin.size() - 1) == std::string::npos) return &g;
     }
@@ -65,7 +81,9 @@ Kinds Ids::kindOf(const std::string& id, int deep) const {
     if (!of || module->kind(of).growths.empty()) return 0;
     if (const auto it = stated.find(id); it != stated.end() && it->second.kind) return it->second.kind;
     const Growth* g = grown(id, from);
-    return (g ? *g : module->kind(of).growths[0]).kind;
+    if (g) return g->kind;
+    const auto& first = module->kind(of).growths.front();
+    return first.count.empty() ? 0 : first.kind; // attachments always name their kind
 }
 
 // ---- The graph
@@ -137,7 +155,7 @@ const std::vector<std::unique_ptr<Entry>>& Graph::children(Entry& entry) {
     if (entry.made) return entry.children;
     const Kind& kind = module.kind(entry.kind);
     std::vector<int> counts; // all of them before the first entry is made
-    for (const Growth& g : kind.growths) counts.push_back(kept.empty() ? int(get(entry, g.count).number) : 0);
+    for (const Growth& g : kind.growths) counts.push_back(kept.empty() && !g.count.empty() ? int(get(entry, g.count).number) : 0);
     const auto add = [&](const std::string& id, Kinds of) {
         auto e = std::make_unique<Entry>();
         e->id = id, e->kind = of, e->parent = &entry, e->seed = keyed(entry.seed, id), e->rules = &index[of];

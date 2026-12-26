@@ -51,6 +51,35 @@ One entry stands on each line as JSON, each with what grew out of it behind it.
 - **`kept`** with a date in the first line keeps all entries and drawn values as they are, also under a later version.
 - **What nobody knows** beside a stated value, such as `source`, comes out again word for word.
 
+## Named children and point queries
+
+Applications can extend a copy of a module before constructing a graph.
+`module.attach({bit, "scene"}, parents)` registers a kind for explicitly named children.
+Choose a free single bit and a mask of legal parents. Include the new bit in the mask to permit nested instances.
+Register the new kind's rules, including the module's presence and sort properties, and make sure its checks handle the new kind.
+An empty growth count generates no entries and reserves no numbered IDs.
+A named child supplies `id`, `kind` and a `parent` (the root by default).
+The graph rejects duplicate kind names and bits, unknown parent bits and invalid parent relationships in JSON Lines.
+
+Use [sample.h](sample.h) for properties that vary with the observer's point or time.
+`Graph::get` remains the source of facts for an entry. Sampling leaves those facts and the saved graph unchanged.
+
+```cpp
+graph::Providers rules;
+rules.add({"example.local-x", "m", kinds, [](graph::Sample& s, graph::Entry&) {
+    return s.point.metres[0];
+}});
+graph::Sample at(g, rules, {frameId, {3, 0, 0}, 12, 0});
+const auto& value = at.get(targetId, "example.local-x");
+```
+
+- Register qualified names once, with a unit, applicable kinds and a callback. A provider that supports an area must opt in and document its statistic. The last two point arguments are seconds from the module's epoch and footprint radius in metres.
+- The point's frame and the target can differ. A module defines its frames and transformations. Providers can request other properties with `s.get(id, name)` and facts with `s.graph.get(entry, name)`.
+- Check `value.is()` before reading the result. Missing providers, incompatible kinds and unsupported footprints give `Value::nothing(reason)`. Unknown or absent entries, invalid requests, duplicate registrations and dependency cycles raise exceptions.
+- Finish registration before sampling. Keep the module, graph and providers alive through every request. Each sample memoizes by target and property. References to answers live until that sample ends. Use separate graphs for concurrent workers because evaluating graph facts can populate caches.
+
+[The sample test](family/sample.cpp) exercises this without a renderer or a planetary module.
+
 ## Tests
 
 [checks.h](checks.h) holds what has to be true for any module: any order of asking, a new property, one changed cause, out and in again, kept, any entry as the root. The test of a module calls it with a few stated values of its own.

@@ -67,6 +67,7 @@ struct Rule {
 };
 // What grows out of an entry: a kind, the property that says how many may begin, and
 // their ids: letter and number, after the id of the parent.
+// An empty count permits explicitly named entries only. It reserves no ids.
 struct Growth { Kinds kind; std::string count, letter; };
 struct Kind {
     Kinds bit = 0;
@@ -100,6 +101,8 @@ struct Module {
     std::vector<std::string> nothing = {"no", "none"}; // words for a value that mean that there is none of it
     std::vector<std::string> tells = {}; // what a search says of an entry beside what was asked
 
+    // Register a named child type on a module before constructing its graphs.
+    void attach(Kind child, Kinds parents);
     const Kind& kind(Kinds bit) const;
     const Rule* rule(Kinds kind, const std::string& name) const; // or null
 };
