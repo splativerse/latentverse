@@ -33,6 +33,17 @@ int main() {
     check(refuses([&]{ other.attach({4, "guest"}, 8); }), "unknown parent");
     check(refuses([&]{ other.offer({4, "guest"}, person, "births", "c"); }), "prefix collision");
     check(refuses([&]{ other.offer({4, "guest"}, person, "missing", "guest"); }), "unknown count");
+    int installed = 0;
+    const auto count = [&](Module&) { ++installed; };
+    using R = Requirement;
+    for (const R& missing : std::vector<R>{{R::Node, "alien"}, {R::Edge, "child", "founder"},
+            {R::Property, "child", "height", "m"}, {R::Property, "child", "born", "s"}})
+        check(refuses([&]{ other.extend("guest", {missing}, count); }), "missing prerequisite");
+    check(!installed && other.extensions.empty(), "invalid extension ran");
+    check(refuses([&]{ other.extend("oops", {}, [](Module& copy) { copy.rules.push_back(copy.rules.front()); }); })
+        && other.rules.size() == family().rules.size() && other.extensions.empty(), "partial registration");
+    other.extend("guest", {{R::Node, "founder"}, {R::Edge, "founder", "child"}, {R::Property, "child", "born", "year"}}, count);
+    check(installed == 1 && refuses([&]{ other.extend("guest", {}, count); }), "installed twice");
     const auto id = g.root().id;
     Sample a(g, p, {id, {3, 0, 0}});
     check(a.get(id, "other.twice").number == 6 && a.get(id, "test.x").number == 3 && calls == 1, "one request, one evaluation");

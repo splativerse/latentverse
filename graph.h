@@ -79,6 +79,13 @@ struct Unit { std::string property, to, from; double times; }; // property: empt
 struct Range { double least = -HUGE_VAL, most = HUGE_VAL; bool open = false; };
 struct Column { std::string head, unit; bool left; std::function<std::string(Graph&, Entry&)> cell; std::string part = {}; };
 
+// Required declarations are checked before an extension contributes rules.
+struct Requirement {
+    enum Type { Node, Edge, Property };
+    Type type;
+    std::string kind, name = {}, unit = {}; // edge: parent kind and child kind
+};
+
 // All that a subject brings along. The names in it are its own.
 struct Module {
     std::string program;               // what people call it by
@@ -101,6 +108,9 @@ struct Module {
     std::vector<std::string> nothing = {"no", "none"}; // words for a value that mean that there is none of it
     std::vector<std::string> tells = {}; // what a search says of an entry beside what was asked
 
+    std::map<std::string, std::vector<Requirement>> extensions;
+    void extend(const std::string& name, const std::vector<Requirement>& needs,
+                const std::function<void(Module&)>& install);
     // Register a named child type on a module before constructing its graphs.
     void attach(Kind child, Kinds parents);
     // A parent rule supplies the number of candidates. Each child has its

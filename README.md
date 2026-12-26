@@ -78,6 +78,9 @@ One entry stands on each line as JSON, each with what grew out of it behind it.
 
 ## Named children and point queries
 
+A module can declare what it needs with `Module::extend`. Supply a unique extension name, its requirements and an installation callback. Register prerequisites first. The graph checks kind names, directed parent-child relationships and property names with exact units before invoking the callback on a copy. A failed check or a thrown exception leaves the original module unchanged. Register only module data inside the callback. Side effects outside the copy cannot be rolled back.
+The schema exports these declarations under `extensions`. They concern the schema itself. A property that exists but has no value on one instance still satisfies registration.
+
 Applications can extend a copy of a module before constructing a graph.
 `module.attach({bit, "scene"}, parents)` registers a kind for explicitly named children.
 Choose a free single bit and a mask of legal parents. Include the new bit in the mask to permit nested instances.

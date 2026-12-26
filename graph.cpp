@@ -33,6 +33,32 @@ static double settled(double x) {
     return x;
 }
 
+void Module::extend(const std::string& name, const std::vector<Requirement>& needs,
+                    const std::function<void(Module&)>& install) {
+    if (name.empty() || extensions.count(name)) throw std::invalid_argument("invalid or duplicate extension " + name);
+    for (const auto& need : needs) {
+        const auto k = std::find_if(kinds.begin(), kinds.end(), [&](const Kind& value) { return value.name == need.kind; });
+        if (k == kinds.end()) throw std::invalid_argument(name + " needs kind " + need.kind);
+        if (need.type == Requirement::Edge) {
+            if (std::none_of(k->growths.begin(), k->growths.end(), [&](const Growth& g) { return kind(g.kind).name == need.name; }))
+                throw std::invalid_argument(name + " needs edge " + k->name + " -> " + need.name);
+        } else if (need.type == Requirement::Property) {
+            const auto r = rule(k->bit, need.name);
+            if (!r || r->unit != need.unit)
+                throw std::invalid_argument(name + " needs " + k->name + "." + need.name + " [" + need.unit + "]");
+        }
+    }
+    Module candidate = *this;
+    candidate.extensions.emplace(name, needs);
+    install(candidate);
+    for (const auto& k : candidate.kinds) {
+        std::set<std::string> properties;
+        for (const auto& r : candidate.rules) if ((r.kinds & k.bit) && !properties.insert(r.name).second)
+            throw std::invalid_argument(name + " duplicates " + k.name + "." + r.name);
+    }
+    *this = std::move(candidate);
+}
+
 void Module::attach(Kind child, Kinds parents) {
     if (!child.bit || (child.bit & (child.bit - 1)) || child.name.empty() || !parents)
         throw std::invalid_argument("invalid child kind " + child.name);
