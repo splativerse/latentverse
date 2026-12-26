@@ -6,7 +6,7 @@ using namespace checks;
 int main() {
     Module m = family();
     const Kinds person = m.kinds.front().bit;
-    m.attach({4, "guest"}, person);
+    m.attach({4, "guest"}, person | 2);
     m.rules.push_back({m.there, "", 4, "named", [](Ask&) { return 1.; }});
     m.rules.push_back({m.order, "year", 4, "named", [](Ask&) { return 0.; }});
     const auto data = fromLines(m, R"({"id":"guest1","kind":"guest"})");
@@ -25,6 +25,8 @@ int main() {
         try { f(); } catch (const std::logic_error&) { return true; }
         return false;
     };
+    const auto collision = fromLines(m, R"({"id":"c1","parent":"c2","kind":"guest"})");
+    check(refuses([&]{ Graph invalid(m, 1, collision.statements); }), "renamed generated child");
     auto other = family();
     check(refuses([&]{ other.attach({person, "duplicate"}, person); }), "duplicate bit");
     check(refuses([&]{ other.attach({4, "founder"}, person); }), "duplicate kind");

@@ -96,6 +96,16 @@ Graph::Graph(const Module& module, uint64_t seed, std::vector<Statement> said, s
         if (s.id == top->id) top->stated = s.values, top->given = s.given, top->beside = s.beside, top->limits = s.limits, top->pinned = true;
         else ids.stated[s.id] = {s.parent, s.kind};
     }
+    // A named attachment can have a different parent from the one implied
+    // by its spelling. Do not let it shadow a generated sibling elsewhere.
+    std::set<Kinds> attached;
+    for (const auto& parent : module.kinds) for (const auto& growth : parent.growths)
+        if (growth.count.empty()) attached.insert(growth.kind);
+    for (const auto& s : statements) if (attached.count(s.kind)) {
+        const auto dot = s.id.rfind('.');
+        const auto natural = dot == std::string::npos ? module.root : s.id.substr(0, dot);
+        if (ids.grown(s.id, natural)) throw std::invalid_argument(s.id + " is a reserved generated id");
+    }
 }
 
 const Value& Graph::get(Entry& entry, const std::string& name) {
