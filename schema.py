@@ -45,15 +45,19 @@ font:inherit;padding:8px 12px}tr[hidden]{display:none}
 </style><header><small>LATENTVERSE / GRAPH REGISTRY</small>""")
     print(f'<h1>{text(s["module"])} · version {text(s["version"])}</h1>')
     print(f'{len(s["kinds"])} kinds &nbsp; / &nbsp; {len(s["properties"])} property rules &nbsp; / &nbsp; {len(s["providers"])} point providers</header>')
-    print('<nav><a href="#edges">Relationships</a><a href="#modules">Requirements</a><a href="#providers">Point providers</a><a href="#updates">Input changes</a><a href="#rules">Property rules</a></nav>')
+    print('<nav><a href="#edges">Relationships</a><a href="#modules">Requirements</a><a href="#capabilities">Engine capabilities</a><a href="#providers">Point providers</a><a href="#updates">Input changes</a><a href="#rules">Property rules</a></nav>')
     print('<h2 id="edges">Allowed relationships</h2><section>')
     print(f'<p>Root <b>{text(s["root"]["id"])}</b> · Presence rule <b>{text(s["presence"])}</b> · Sibling order <b>{text(s["order"])}</b></p>')
     table(["Parent", "Child", "Source", "Count rule", "ID prefix"],
           ((e["parent"], c["child"], "Generated or named" if c["generated"] else "Named only",
             c["count"] or "—", c["prefix"] or "—") for e in s["edges"] for c in e["children"]))
     print('</section><h2 id="modules">Extension requirements</h2><section>')
-    table(["Extension", "Requires", "Kind", "Name or child", "Unit"],
+    table(["Extension", "Requires", "Kind or provider", "Name or child", "Unit"],
           ((ext["name"], r["type"], r["kind"], r["name"], r["unit"]) for ext in s["extensions"] for r in ext["requires"]))
+    print('</section><h2 id="capabilities">Engine capabilities</h2><section>')
+    table(["Provider", "Form", "Advertised fields"],
+          ((p["provider"], f["name"], ", ".join(f["fields"]) or "—")
+           for p in s.get("capabilities", []) for f in p["forms"]))
     print('</section><h2 id="providers">Point providers</h2><section>')
     table(["Provider", "Target kinds", "Unit", "Support"],
           ((p["name"], ", ".join(p["kinds"]), p["unit"], "Point and area" if p["footprints"] else "Point")

@@ -33,10 +33,21 @@ static double settled(double x) {
     return x;
 }
 
+void Module::registerCapabilities(const std::string& provider, Forms forms) {
+    if (provider.empty() || forms.empty() || forms.count("") || !capabilities.emplace(provider, std::move(forms)).second)
+        throw std::invalid_argument("empty or duplicate capability registration " + provider);
+}
+
 void Module::extend(const std::string& name, const std::vector<Requirement>& needs,
                     const std::function<void(Module&)>& install) {
     if (name.empty() || extensions.count(name)) throw std::invalid_argument("invalid or duplicate extension " + name);
     for (const auto& need : needs) {
+        if (need.type == Requirement::Capability) {
+            const auto provider = capabilities.find(need.kind);
+            if (provider == capabilities.end() || !provider->second.count(need.name))
+                throw std::invalid_argument(name + " needs capability " + need.kind + "." + need.name);
+            continue;
+        }
         const auto k = std::find_if(kinds.begin(), kinds.end(), [&](const Kind& value) { return value.name == need.kind; });
         if (k == kinds.end()) throw std::invalid_argument(name + " needs kind " + need.kind);
         if (need.type == Requirement::Edge) {

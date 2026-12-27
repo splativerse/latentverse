@@ -42,6 +42,17 @@ int main() {
     check(!installed && other.extensions.empty(), "invalid extension ran");
     check(refuses([&]{ other.extend("oops", {}, [](Module& copy) { copy.rules.push_back(copy.rules.front()); }); })
         && other.rules.size() == family().rules.size() && other.extensions.empty(), "partial registration");
+    const std::vector<R> required{{R::Capability, "engine", "shape"}, {R::Capability, "engine", "physics"}};
+    auto host = family();
+    check(refuses([&]{ host.extend("moving", required, count); }), "missing engine");
+    host.registerCapabilities("engine", {{"shape", {}}});
+    check(refuses([&]{ host.extend("moving", required, count); }), "missing simulation");
+    check(!installed && host.extensions.empty(), "ran without required capabilities");
+    host = family();
+    host.registerCapabilities("engine", {{"shape", {}}, {"physics", {}}});
+    host.extend("moving", required, count);
+    check(installed == 1, "engine requirements satisfied");
+    installed = 0;
     other.extend("guest", {{R::Node, "founder"}, {R::Edge, "founder", "child"}, {R::Property, "child", "born", "year"}}, count);
     check(installed == 1 && refuses([&]{ other.extend("guest", {}, count); }), "installed twice");
     const auto id = g.root().id;

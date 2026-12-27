@@ -165,6 +165,14 @@ std::string finiteNumber(double n) { return std::isfinite(n) ? shortest(n) : "nu
 std::string flag(bool yes) { return yes ? "true" : "false"; }
 }
 
+std::string capabilitiesOf(const Module& m) {
+    return arrayOf(m.capabilities, [](const auto& provider) {
+        return "{\"provider\":" + quoted(provider.first) + ",\"forms\":" + arrayOf(provider.second, [](const auto& form) {
+            return "{\"name\":" + quoted(form.first) + ",\"fields\":" + arrayOf(form.second, quoted) + "}";
+        }) + "}";
+    });
+}
+
 std::string schemaOf(const Module& m, const Providers* providers) {
     const auto names = [&](Kinds mask) {
         return arrayOf(m.kinds, [&](const Kind& k) { return k.bit & mask ? quoted(k.name) : ""; });
@@ -197,9 +205,10 @@ std::string schemaOf(const Module& m, const Providers* providers) {
         return "{\"property\":" + quoted(u.property) + ",\"from\":" + quoted(u.from)
             + ",\"to\":" + quoted(u.to) + ",\"times\":" + finiteNumber(u.times) + "}";
     });
+    out += ",\"capabilities\":" + capabilitiesOf(m);
     out += ",\"extensions\":" + arrayOf(m.extensions, [&](const auto& extension) {
         const auto required = arrayOf(extension.second, [](const Requirement& need) {
-            const auto type = need.type == Requirement::Node ? "kind" : need.type == Requirement::Edge ? "edge" : "property";
+            const auto type = need.type == Requirement::Node ? "kind" : need.type == Requirement::Edge ? "edge" : need.type == Requirement::Capability ? "capability" : "property";
             return "{\"type\":" + quoted(type) + ",\"kind\":" + quoted(need.kind)
                 + ",\"name\":" + quoted(need.name) + ",\"unit\":" + quoted(need.unit) + "}";
         });

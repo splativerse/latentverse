@@ -14,6 +14,26 @@ cmake -B build && cmake --build build && ctest --test-dir build
 ./build/family 3 --set c1.genes=bb --why c1.c1.eyes
 ```
 
+## A scene with no domain modules
+
+Build the `scene` target with C++17 and CMake. It links the [local scene code](scene/scene.cpp) and the graph. An application that only wants graph evaluation can still link `graph` alone.
+
+```sh
+./build/scene --schema
+echo '{"id":"room","kind":"scene","asset":"showcase/minimal"}' | ./build/scene --resolve room
+```
+
+The local graph has a root frame named `world` and named scenes. A scene inherits its parent's origin or supplies all three offsets `x`, `y` and `z` in metres. Its source is one logical `asset` or `generator` ID. Resolution checks the selected path and returns a source observation. The host decides how to materialize it. The graph never launches a generator or opens an asset file.
+
+The host can register an engine's vocabulary. For example, with a sibling Ray checkout, inspect the same graph with Ray's rendering and simulation forms.
+
+```sh
+./build/scene --register ray "$(../ray/build/ray --forms)" --schema | python3 schema.py > scene.html
+```
+
+Each line supplies a form followed by any field names the engine advertises. The export keeps these declarations under `capabilities`, separate from world kinds. An advertised form says nothing about which entities exist. A field list can be partial.
+In C++, call `registerCapabilities` before installing consumers. An extension that declares `{Requirement::Capability, "ray", "physics"}` fails registration if the provider or form is absent. Independent modules can operate with no engine present.
+
 ## Inspect the registered graph
 
 The executable exports its own module. A separate schema file would go stale.
@@ -42,7 +62,7 @@ Validating arbitrary C++ rules still requires evaluating them.
 
 ## What a module brings
 
-A module is one `graph::Module` ([graph.h](graph.h)), filled in C++:
+A `graph::Module` ([graph.h](graph.h)) holds the assembled vocabulary. Several independent extensions can register against it. A repository can supply several extensions.
 
 - **kinds:** the root's kind first. Each names what grows out of it: a kind, the property that says how many may begin there, and the letter for their ids: `c1.c2` is the second child of the first. Several kinds may grow side by side. A kind may grow out of itself, as people do. Then a rule has to end it.
 - **rules:** the table of properties. A row has a name, a unit, the kinds that have it, its odds or relation with the source, and a formula.

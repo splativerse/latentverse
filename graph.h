@@ -81,9 +81,9 @@ struct Column { std::string head, unit; bool left; std::function<std::string(Gra
 
 // Required declarations are checked before an extension contributes rules.
 struct Requirement {
-    enum Type { Node, Edge, Property };
+    enum Type { Node, Edge, Property, Capability };
     Type type;
-    std::string kind, name = {}, unit = {}; // edge: parent kind and child kind
+    std::string kind, name = {}, unit = {}; // edge: parent and child. Capability: provider and form
 };
 
 // All that a subject brings along. The names in it are its own.
@@ -108,6 +108,10 @@ struct Module {
     std::vector<std::string> nothing = {"no", "none"}; // words for a value that mean that there is none of it
     std::vector<std::string> tells = {}; // what a search says of an entry beside what was asked
 
+    // Opaque engine vocabulary. A form can advertise a partial list of fields.
+    using Forms = std::map<std::string, std::vector<std::string>>;
+    std::map<std::string, Forms> capabilities;
+    void registerCapabilities(const std::string& provider, Forms forms);
     std::map<std::string, std::vector<Requirement>> extensions;
     void extend(const std::string& name, const std::vector<Requirement>& needs,
                 const std::function<void(Module&)>& install);
@@ -239,6 +243,7 @@ uint64_t keyed(uint64_t seed, const std::string& name);
 std::string asLines(Graph& graph, bool all = false, const std::string& at = {}); // at: one entry, its parent, and all below it
 std::string asTable(Graph& graph, bool byRank, const std::string& at = {});
 class Providers;
+std::string capabilitiesOf(const Module& module);
 std::string schemaOf(const Module& module, const Providers* providers = nullptr);
 std::string inspect(Graph& graph, const std::string& id, const std::string& property);
 std::string why(Graph& graph, const std::string& id, const std::string& property);
