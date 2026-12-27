@@ -8,11 +8,14 @@ def run(*args, data="", reject=False):
     result = subprocess.run([sys.argv[1], *args], input=data, text=True, capture_output=True)
     if reject:
         assert result.returncode and result.stderr and not result.stdout, result
+        return result.stderr
     else:
         assert result.returncode == 0, result
         return json.loads(result.stdout)
 
 
+missing = run("--path", "sun", data='{"id":"sun","kind":"star"}', reject=True)
+assert "line 1" in missing and "sun requires unregistered kind star" in missing, missing
 base = run("--schema")
 assert base["kinds"] == ["frame", "scene"]
 assert not base["extensions"] and not base["providers"] and not base["capabilities"]
