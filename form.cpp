@@ -328,8 +328,14 @@ Read fromLines(const Module& module, const std::string& text) {
         try { lines.push_back({line, one, Reader(one).whole()}); } catch (const std::exception& e) { throw wrong(line, "", e); }
         const Json *id = lines.back().json.find("id"), *parent = lines.back().json.find("parent"), *kind = lines.back().json.find("kind");
         if (id && id->text != module.root) {
-            Kinds of = 0; // an unknown word is an error below, where its line is known
+            Kinds of = 0;
             for (const Kind& k : module.kinds) if (kind && k.name == kind->text) of = k.bit;
+            if (kind && !of) {
+                const std::string reason = kind->kind == Json::Text && !kind->text.empty()
+                    ? id->text + " requires unregistered kind " + kind->text
+                    : id->text + " needs a nonempty kind name";
+                throw wrong(line, "kind", std::runtime_error(reason));
+            }
             ids.stated.emplace(id->text, Ids::Said{parent ? parent->text : module.root, of});
         }
     }
