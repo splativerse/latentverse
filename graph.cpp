@@ -182,6 +182,11 @@ const Value& Graph::get(Entry& entry, const std::string& name) {
         for (double& x : v.list) x = settled(x);
         k.value = std::move(v);
     }
+    if (rule.targets && k.value.is()) {
+        auto* target = k.value.isText ? find(k.value.text) : nullptr;
+        if (!target || !(target->kind & rule.targets) || !there(*target))
+            throw std::invalid_argument(entry.id + "." + name + " has an invalid target " + k.value.text);
+    }
     k.state = 2;
     return k.value;
 }

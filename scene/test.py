@@ -36,3 +36,6 @@ for bad in (world.replace('"z":0', '"z":"bad"'), world.replace('"x":10,', ''),
             world.replace('"x":10', '"latitude":0'), world.replace('"box","kind":"scene"', '"box","kind":"other"'),
             world.replace('"stone"', '"../stone"'), world.replace('"stone"', '"stone","generator":"also"')):
     run("--resolve", "gem", data=bad, reject=True)
+
+assert [e["id"] for e in run("--path", "gem", data=world)] == ["world", "box", "gem"]
+run("--path", "world", data='{"id":"world","parent":"gem"}', reject=True)

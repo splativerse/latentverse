@@ -62,6 +62,7 @@ Module::Forms readForms(const char* text) {
 void local(Graph& g, Entry& e) {
     for (auto p = &e; p->parent; p = p->parent) {
         if (!g.there(*p)) throw std::invalid_argument("absent scene " + p->id);
+        if (g.module.kind(p->kind).name != "scene") continue;
         sceneSource(g, *p);
         const auto& stated = p->stated;
         if (!stated.count("x") && !stated.count("y") && !stated.count("z")) continue;
@@ -84,15 +85,20 @@ int sceneCommand(Module m, int argc, char** argv, const Providers* providers, Va
         std::cout << schemaOf(m, providers);
         return 0;
     }
-    if (i + 2 != argc || (std::string(argv[i]) != "--resolve" && std::string(argv[i]) != "--inspect")) {
-        std::cerr << m.program << " [--register PROVIDER FORMS] --schema | --resolve ID | --inspect ID.NAME\n";
+    const std::string action = i < argc ? argv[i] : "";
+    if (i + 2 != argc || (action != "--resolve" && action != "--inspect" && action != "--path")) {
+        std::cerr << m.program << " [--register PROVIDER FORMS] --schema | --resolve ID | --path ID | --inspect ID.NAME\n";
         return 2;
     }
     auto data = fromLines(m, {std::istreambuf_iterator<char>(std::cin), {}});
     if (!data.remarks.empty()) throw std::invalid_argument(data.remarks.front());
     Graph g(m, data.seed, std::move(data.statements), data.kept);
     const std::string id = argv[i+1];
-    if (std::string(argv[i]) == "--inspect") {
+    if (action == "--path") {
+        std::cout << pathOf(g, id) << '\n';
+        return 0;
+    }
+    if (action == "--inspect") {
         const auto dot = id.rfind('.');
         if (dot == std::string::npos) throw std::invalid_argument("use --inspect ID.NAME");
         std::cout << inspect(g, id.substr(0, dot), id.substr(dot + 1));
@@ -102,9 +108,10 @@ int sceneCommand(Module m, int argc, char** argv, const Providers* providers, Va
     if (!e || m.kind(e->kind).name != "scene") throw std::invalid_argument("no scene " + id);
     if (validate) validate(g, id);
     else local(g, *e);
+    const auto path = pathOf(g, id);
     auto source = inspect(g, id, sceneSource(g, *e));
     if (!source.empty() && source.back() == '\n') source.pop_back();
-    std::cout << "{\"source\":" << source << ",\"capabilities\":" << capabilitiesOf(m) << "}\n";
+    std::cout << "{\"source\":" << source << ",\"path\":" << path << ",\"capabilities\":" << capabilitiesOf(m) << "}\n";
     return 0;
 } catch (const std::exception& e) {
     std::cerr << e.what() << '\n';

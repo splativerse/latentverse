@@ -27,6 +27,16 @@ int main() {
     };
     const auto collision = fromLines(m, R"({"id":"c1","parent":"c2","kind":"guest"})");
     check(refuses([&]{ Graph invalid(m, 1, collision.statements); }), "renamed generated child");
+    auto visits = m;
+    visits.rules.push_back({"visits", "", 4, "test reference", [](Ask&) { return Value::nothing("no visit"); }, {}, {}, person});
+    const auto visit = [&](const char* text) {
+        auto input = fromLines(visits, text);
+        Graph graph(visits, 1, input.statements);
+        return pathOf(graph, "guest1");
+    };
+    check(visit(R"({"id":"guest1","kind":"guest","visits":"founder"})").find("visits") != std::string::npos, "lost reference");
+    check(refuses([&]{ visit(R"({"id":"guest1","kind":"guest","visits":"guest1"})"); }), "wrong reference kind");
+    check(refuses([&]{ visit(R"({"id":"guest1","kind":"guest","visits":"missing"})"); }), "dangling reference");
     auto other = family();
     check(refuses([&]{ other.attach({person, "duplicate"}, person); }), "duplicate bit");
     check(refuses([&]{ other.attach({4, "founder"}, person); }), "duplicate kind");

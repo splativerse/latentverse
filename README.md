@@ -25,6 +25,8 @@ echo '{"id":"room","kind":"scene","asset":"showcase/minimal"}' | ./build/scene -
 
 The local graph has a root frame named `world` and named scenes. A scene inherits its parent's origin or supplies all three offsets `x`, `y` and `z` in metres. Its source is one logical `asset` or `generator` ID. Resolution checks the selected path and returns a source observation. The host decides how to materialize it. The graph never launches a generator or opens an asset file.
 
+Use `--path ID` to inspect the placement hierarchy from the implicit frame to an entry. A rule with a nonzero `targets` mask declares a single reference by ID. Reading the rule checks existence and target kind. The path reports these references alongside each entry without following them as parents. The schema exports their permitted target kinds. A module defines any stronger conditions, such as whether two entries may reference one another.
+
 The host can register an engine's vocabulary. For example, with a sibling Ray checkout, inspect the same graph with Ray's rendering and simulation forms.
 
 ```sh

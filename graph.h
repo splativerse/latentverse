@@ -64,6 +64,7 @@ struct Rule {
     std::function<Value(Ask&)> work;
     std::function<bool(Graph&, Entry&)> shown = {}; // rows that most entries have no use for. Without it a row is always printed
     std::string part = {};             // rows that take long, printed only if somebody wants this part (Graph::parts)
+    Kinds targets = 0;                // nonzero for a reference to one entry of these kinds
 };
 // What grows out of an entry: a kind, the property that says how many may begin, and
 // their ids: letter and number, after the id of the parent.
@@ -245,6 +246,7 @@ std::string asTable(Graph& graph, bool byRank, const std::string& at = {});
 class Providers;
 std::string capabilitiesOf(const Module& module);
 std::string schemaOf(const Module& module, const Providers* providers = nullptr);
+std::string pathOf(Graph& graph, const std::string& id);
 std::string inspect(Graph& graph, const std::string& id, const std::string& property);
 std::string why(Graph& graph, const std::string& id, const std::string& property);
 struct Read { uint64_t seed = 1; std::vector<Statement> statements; std::vector<std::string> remarks; std::string about, kept; };

@@ -126,6 +126,7 @@ Value possible(const Module& module, const Rule& rule, Value v) {
                              (std::isfinite(r.least) && std::isfinite(r.most) ? " and " : "") + (std::isfinite(r.most) ? high + shortest(r.most) : "")));
 }
 Value valueOf(const Module& module, const Rule& rule, const std::string& written) { // "2 jupiter", ".5", "lost"
+    if (rule.targets) return written;
     double x = 0;
     const char *a = written.data(), *b = a + written.size();
     if (a < b && *a == '+') ++a;
@@ -194,6 +195,7 @@ std::string schemaOf(const Module& m, const Providers* providers) {
         std::string row = "{\"name\":" + quoted(r.name) + ",\"kinds\":" + names(r.kinds)
             + ",\"unit\":" + quoted(r.unit) + ",\"from\":" + quoted(r.from)
             + ",\"part\":" + quoted(r.part) + ",\"conditionalOutput\":" + flag(bool(r.shown));
+        if (r.targets) row += ",\"targets\":" + names(r.targets);
         if (auto it = m.ranges.find(r.name); it != m.ranges.end()) {
             const auto& bounds = it->second;
             row += ",\"range\":{\"least\":" + finiteNumber(bounds.least) + ",\"most\":" + finiteNumber(bounds.most)
@@ -223,6 +225,27 @@ std::string schemaOf(const Module& m, const Providers* providers) {
     // These are core operations on input, distinct from a module's rules.
     out += R"(,"mutations":{"inPlace":false,"state":"ID.NAME=VALUE","kept":{"addEntries":false,"retainDraws":true},"recompute":"follows"})";
     return out + "}\n";
+}
+
+// Walk only the selected containment path. References can cross it in
+// either direction, so report their endpoints without traversing them.
+std::string pathOf(Graph& g, const std::string& id) {
+    std::vector<Entry*> path;
+    for (auto p = g.find(id); p; p = p->parent) {
+        if (!g.there(*p)) throw std::invalid_argument("absent entry " + p->id);
+        path.push_back(p);
+    }
+    if (path.empty()) throw std::invalid_argument("unknown entry " + id);
+    std::reverse(path.begin(), path.end());
+    return arrayOf(path, [&](Entry* e) {
+        return "{\"id\":" + quoted(e->id) + ",\"kind\":" + quoted(g.module.kind(e->kind).name)
+            + ",\"references\":" + arrayOf(g.module.rules, [&](const Rule& r) -> std::string {
+                if (!r.targets || !(r.kinds & e->kind)) return {};
+                const auto& target = g.get(*e, r.name);
+                if (!target.is()) return {};
+                return "{\"name\":" + quoted(r.name) + ",\"target\":" + quoted(target.text) + "}";
+            }) + "}";
+    });
 }
 
 std::string inspect(Graph& g, const std::string& id, const std::string& property) {
@@ -327,6 +350,7 @@ Read fromLines(const Module& module, const std::string& text) {
             }
             if (!id || id->kind != Json::Text || id->text.empty()) throw std::runtime_error("an id is missing");
             Statement s{id->text, id->text == module.root ? "" : ids.stated.at(id->text).parent, {}, {}, {}, {}};
+            if (s.id == module.root && j.find("parent")) throw std::runtime_error("the root cannot have a parent");
             const Kinds is = s.kind = ids.kindOf(s.id);
             if (!is) throw std::runtime_error(s.id + " belongs to " + s.parent + ", and " + (ids.kindOf(s.parent) ? "nothing grows out of that" : "nobody knows that"));
             std::vector<Kinds> may; // what it can be there
