@@ -44,7 +44,6 @@ const char* sceneSource(Graph& g, Entry& e) {
     return key;
 }
 
-namespace {
 Module::Forms readForms(const char* text) {
     Module::Forms forms;
     std::istringstream input(text);
@@ -59,6 +58,7 @@ Module::Forms readForms(const char* text) {
     return forms;
 }
 
+namespace {
 void local(Graph& g, Entry& e) {
     for (auto p = &e; p->parent; p = p->parent) {
         if (!g.there(*p)) throw std::invalid_argument("absent scene " + p->id);
