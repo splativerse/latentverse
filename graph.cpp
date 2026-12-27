@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <stdexcept>
+#include <utility>
 
 namespace graph {
 
@@ -32,6 +33,74 @@ static double settled(double x) {
     return x;
 }
 
+void Module::registerCapabilities(const std::string& provider, Forms forms) {
+    if (provider.empty() || forms.empty() || forms.count("") || !capabilities.emplace(provider, std::move(forms)).second)
+        throw std::invalid_argument("empty or duplicate capability registration " + provider);
+}
+
+void Module::extend(const std::string& name, const std::vector<Requirement>& needs,
+                    const std::function<void(Module&)>& install) {
+    if (name.empty() || extensions.count(name)) throw std::invalid_argument("invalid or duplicate extension " + name);
+    for (const auto& need : needs) {
+        if (need.type == Requirement::Capability) {
+            const auto provider = capabilities.find(need.kind);
+            if (provider == capabilities.end() || !provider->second.count(need.name))
+                throw std::invalid_argument(name + " needs capability " + need.kind + "." + need.name);
+            continue;
+        }
+        const auto k = std::find_if(kinds.begin(), kinds.end(), [&](const Kind& value) { return value.name == need.kind; });
+        if (k == kinds.end()) throw std::invalid_argument(name + " needs kind " + need.kind);
+        if (need.type == Requirement::Edge) {
+            if (std::none_of(k->growths.begin(), k->growths.end(), [&](const Growth& g) { return kind(g.kind).name == need.name; }))
+                throw std::invalid_argument(name + " needs edge " + k->name + " -> " + need.name);
+        } else if (need.type == Requirement::Property) {
+            const auto r = rule(k->bit, need.name);
+            if (!r || r->unit != need.unit)
+                throw std::invalid_argument(name + " needs " + k->name + "." + need.name + " [" + need.unit + "]");
+        }
+    }
+    Module candidate = *this;
+    candidate.extensions.emplace(name, needs);
+    install(candidate);
+    for (const auto& k : candidate.kinds) {
+        std::set<std::string> properties;
+        for (const auto& r : candidate.rules) if ((r.kinds & k.bit) && !properties.insert(r.name).second)
+            throw std::invalid_argument(name + " duplicates " + k.name + "." + r.name);
+    }
+    *this = std::move(candidate);
+}
+
+void Module::attach(Kind child, Kinds parents) {
+    if (!child.bit || (child.bit & (child.bit - 1)) || child.name.empty() || !parents)
+        throw std::invalid_argument("invalid child kind " + child.name);
+    Kinds known = child.bit;
+    for (const auto& k : kinds) {
+        if (k.bit == child.bit || k.name == child.name) throw std::invalid_argument("duplicate kind " + child.name);
+        known |= k.bit;
+    }
+    if (parents & ~known) throw std::invalid_argument("unknown parent kind for " + child.name);
+    const auto bit = child.bit;
+    kinds.push_back(std::move(child));
+    for (auto& k : kinds) if (k.bit & parents) k.growths.push_back({bit, "", ""});
+}
+
+void Module::offer(Kind child, Kinds parents, const std::string& count, const std::string& letter) {
+    if (count.empty() || letter.empty() || letter.find_first_of(".0123456789") != std::string::npos)
+        throw std::invalid_argument("invalid growth for " + child.name);
+    for (const auto& k : kinds) if (k.bit & parents) {
+        if (!rule(k.bit, count)) throw std::invalid_argument(k.name + " needs " + count);
+        for (const auto& growth : k.growths) if (growth.letter == letter)
+            throw std::invalid_argument("duplicate growth prefix " + letter);
+    }
+    if (parents & child.bit) throw std::invalid_argument("an offer needs an existing parent");
+    attach(std::move(child), parents);
+    for (auto& k : kinds) if (k.bit & parents) {
+        auto& growth = k.growths.back();
+        growth.count = count;
+        growth.letter = letter;
+    }
+}
+
 const Kind& Module::kind(Kinds bit) const {
     for (const Kind& k : kinds) if (k.bit == bit) return k;
     throw std::runtime_error(program + " has no kind " + std::to_string(bit));
@@ -46,6 +115,7 @@ std::string Ids::child(const Module& module, const std::string& parent, const Gr
 const Growth* Ids::grown(const std::string& id, const std::string& parent) const {
     const Kinds of = kindOf(parent);
     if (of) for (const Growth& g : module->kind(of).growths) {
+        if (g.count.empty()) continue;
         const std::string begin = child(*module, parent, g, 0); // ends with one digit
         if (id.size() >= begin.size() && !id.compare(0, begin.size() - 1, begin, 0, begin.size() - 1) && id.find_first_not_of("0123456789", begin.size() - 1) == std::string::npos) return &g;
     }
@@ -65,7 +135,9 @@ Kinds Ids::kindOf(const std::string& id, int deep) const {
     if (!of || module->kind(of).growths.empty()) return 0;
     if (const auto it = stated.find(id); it != stated.end() && it->second.kind) return it->second.kind;
     const Growth* g = grown(id, from);
-    return (g ? *g : module->kind(of).growths[0]).kind;
+    if (g) return g->kind;
+    const auto& first = module->kind(of).growths.front();
+    return first.count.empty() ? 0 : first.kind; // attachments always name their kind
 }
 
 // ---- The graph
@@ -77,6 +149,16 @@ Graph::Graph(const Module& module, uint64_t seed, std::vector<Statement> said, s
     for (const auto& s : statements) {
         if (s.id == top->id) top->stated = s.values, top->given = s.given, top->beside = s.beside, top->limits = s.limits, top->pinned = true;
         else ids.stated[s.id] = {s.parent, s.kind};
+    }
+    // A named attachment can have a different parent from the one implied
+    // by its spelling. Do not let it shadow a generated sibling elsewhere.
+    std::set<Kinds> attached;
+    for (const auto& parent : module.kinds) for (const auto& growth : parent.growths)
+        if (growth.count.empty()) attached.insert(growth.kind);
+    for (const auto& s : statements) if (attached.count(s.kind)) {
+        const auto dot = s.id.rfind('.');
+        const auto natural = dot == std::string::npos ? module.root : s.id.substr(0, dot);
+        if (ids.grown(s.id, natural)) throw std::invalid_argument(s.id + " is a reserved generated id");
     }
 }
 
@@ -99,6 +181,11 @@ const Value& Graph::get(Entry& entry, const std::string& name) {
         v.origin = k.dice >= 0 ? Origin::Drawn : Origin::Follows, v.number = settled(v.number), v.note = ask.remark;
         for (double& x : v.list) x = settled(x);
         k.value = std::move(v);
+    }
+    if (rule.targets && k.value.is()) {
+        auto* target = k.value.isText ? find(k.value.text) : nullptr;
+        if (!target || !(target->kind & rule.targets) || !there(*target))
+            throw std::invalid_argument(entry.id + "." + name + " has an invalid target " + k.value.text);
     }
     k.state = 2;
     return k.value;
@@ -137,7 +224,7 @@ const std::vector<std::unique_ptr<Entry>>& Graph::children(Entry& entry) {
     if (entry.made) return entry.children;
     const Kind& kind = module.kind(entry.kind);
     std::vector<int> counts; // all of them before the first entry is made
-    for (const Growth& g : kind.growths) counts.push_back(kept.empty() ? int(get(entry, g.count).number) : 0);
+    for (const Growth& g : kind.growths) counts.push_back(kept.empty() && !g.count.empty() ? int(get(entry, g.count).number) : 0);
     const auto add = [&](const std::string& id, Kinds of) {
         auto e = std::make_unique<Entry>();
         e->id = id, e->kind = of, e->parent = &entry, e->seed = keyed(entry.seed, id), e->rules = &index[of];

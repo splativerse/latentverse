@@ -5,6 +5,7 @@
 // Read again, only what is stated counts, and the rest is worked out anew. A
 // bare value, "NAME":2, is a stated one, and "NAME":"2 UNIT" brings its unit.
 #include "graph.h"
+#include "sample.h"
 #include <algorithm>
 #include <charconv>
 #include <cmath>
@@ -125,6 +126,7 @@ Value possible(const Module& module, const Rule& rule, Value v) {
                              (std::isfinite(r.least) && std::isfinite(r.most) ? " and " : "") + (std::isfinite(r.most) ? high + shortest(r.most) : "")));
 }
 Value valueOf(const Module& module, const Rule& rule, const std::string& written) { // "2 jupiter", ".5", "lost"
+    if (rule.targets) return written;
     double x = 0;
     const char *a = written.data(), *b = a + written.size();
     if (a < b && *a == '+') ++a;
@@ -145,6 +147,129 @@ static std::string written(const Value& v, bool quotes) {
     std::string out;
     for (const double x : v.list) out += (out.empty() ? "[" : ",") + (std::isfinite(x) ? shortest(x) : "null");
     return out + "]";
+}
+
+// Schema and resolved values use the same quoting and numbers as graph files.
+namespace {
+template<class Range, class Encode>
+std::string arrayOf(const Range& range, Encode encode) {
+    std::string out = "[";
+    for (const auto& element : range) {
+        auto item = encode(element);
+        if (item.empty()) continue;
+        if (out.size() > 1) out += ",";
+        out += item;
+    }
+    return out + "]";
+}
+std::string finiteNumber(double n) { return std::isfinite(n) ? shortest(n) : "null"; }
+std::string flag(bool yes) { return yes ? "true" : "false"; }
+}
+
+std::string capabilitiesOf(const Module& m) {
+    return arrayOf(m.capabilities, [](const auto& provider) {
+        return "{\"provider\":" + quoted(provider.first) + ",\"forms\":" + arrayOf(provider.second, [](const auto& form) {
+            return "{\"name\":" + quoted(form.first) + ",\"fields\":" + arrayOf(form.second, quoted) + "}";
+        }) + "}";
+    });
+}
+
+std::string schemaOf(const Module& m, const Providers* providers) {
+    const auto names = [&](Kinds mask) {
+        return arrayOf(m.kinds, [&](const Kind& k) { return k.bit & mask ? quoted(k.name) : ""; });
+    };
+    std::string out = "{\"format\":\"latentverse.schema/1\",\"module\":" + quoted(m.program)
+        + ",\"version\":" + std::to_string(m.version) + ",\"root\":{\"id\":" + quoted(m.root)
+        + ",\"kind\":" + quoted(m.kinds.at(0).name) + "},\"presence\":" + quoted(m.there)
+        + ",\"order\":" + quoted(m.order) + ",\"placing\":" + arrayOf(m.placing, quoted);
+    out += ",\"kinds\":" + names(~Kinds{0});
+    out += ",\"edges\":" + arrayOf(m.kinds, [&](const Kind& parent) {
+        const auto children = arrayOf(parent.growths, [&](const Growth& g) {
+            return "{\"child\":" + quoted(m.kind(g.kind).name) + ",\"generated\":" + flag(!g.count.empty())
+                + ",\"count\":" + (g.count.empty() ? "null" : quoted(g.count))
+                + ",\"prefix\":" + (g.count.empty() ? "null" : quoted(g.letter)) + "}";
+        });
+        return "{\"parent\":" + quoted(parent.name) + ",\"children\":" + children + "}";
+    });
+    out += ",\"properties\":" + arrayOf(m.rules, [&](const Rule& r) {
+        std::string row = "{\"name\":" + quoted(r.name) + ",\"kinds\":" + names(r.kinds)
+            + ",\"unit\":" + quoted(r.unit) + ",\"from\":" + quoted(r.from)
+            + ",\"part\":" + quoted(r.part) + ",\"conditionalOutput\":" + flag(bool(r.shown));
+        if (r.targets) row += ",\"targets\":" + names(r.targets);
+        if (auto it = m.ranges.find(r.name); it != m.ranges.end()) {
+            const auto& bounds = it->second;
+            row += ",\"range\":{\"least\":" + finiteNumber(bounds.least) + ",\"most\":" + finiteNumber(bounds.most)
+                + ",\"open\":" + flag(bounds.open) + "}";
+        }
+        return row + "}";
+    });
+    out += ",\"conversions\":" + arrayOf(m.units, [](const Unit& u) {
+        return "{\"property\":" + quoted(u.property) + ",\"from\":" + quoted(u.from)
+            + ",\"to\":" + quoted(u.to) + ",\"times\":" + finiteNumber(u.times) + "}";
+    });
+    out += ",\"capabilities\":" + capabilitiesOf(m);
+    out += ",\"extensions\":" + arrayOf(m.extensions, [&](const auto& extension) {
+        const auto required = arrayOf(extension.second, [](const Requirement& need) {
+            const auto type = need.type == Requirement::Node ? "kind" : need.type == Requirement::Edge ? "edge" : need.type == Requirement::Capability ? "capability" : "property";
+            return "{\"type\":" + quoted(type) + ",\"kind\":" + quoted(need.kind)
+                + ",\"name\":" + quoted(need.name) + ",\"unit\":" + quoted(need.unit) + "}";
+        });
+        return "{\"name\":" + quoted(extension.first) + ",\"requires\":" + required + "}";
+    });
+    out += ",\"providers\":";
+    out += providers ? arrayOf(providers->registered(), [&](const auto& pair) {
+        const auto& p = pair.second;
+        return "{\"name\":" + quoted(p.name) + ",\"kinds\":" + names(p.kinds) + ",\"unit\":" + quoted(p.unit)
+            + ",\"footprints\":" + flag(p.footprints) + "}";
+    }) : "[]";
+    // These are core operations on input, distinct from a module's rules.
+    out += R"(,"mutations":{"inPlace":false,"state":"ID.NAME=VALUE","kept":{"addEntries":false,"retainDraws":true},"recompute":"follows"})";
+    return out + "}\n";
+}
+
+// Walk only the selected containment path. References can cross it in
+// either direction, so report their endpoints without traversing them.
+std::string pathOf(Graph& g, const std::string& id) {
+    std::vector<Entry*> path;
+    for (auto p = g.find(id); p; p = p->parent) {
+        if (!g.there(*p)) throw std::invalid_argument("absent entry " + p->id);
+        path.push_back(p);
+    }
+    if (path.empty()) throw std::invalid_argument("unknown entry " + id);
+    std::reverse(path.begin(), path.end());
+    return arrayOf(path, [&](Entry* e) {
+        return "{\"id\":" + quoted(e->id) + ",\"kind\":" + quoted(g.module.kind(e->kind).name)
+            + ",\"references\":" + arrayOf(g.module.rules, [&](const Rule& r) -> std::string {
+                if (!r.targets || !(r.kinds & e->kind)) return {};
+                const auto& target = g.get(*e, r.name);
+                if (!target.is()) return {};
+                return "{\"name\":" + quoted(r.name) + ",\"target\":" + quoted(target.text) + "}";
+            }) + "}";
+    });
+}
+
+std::string inspect(Graph& g, const std::string& id, const std::string& property) {
+    Entry* e = g.find(id);
+    if (!e) throw std::runtime_error("there is no " + id);
+    const auto& v = g.get(*e, property);
+    const auto& known = e->known.at(property);
+    const auto& r = *g.module.rule(e->kind, property);
+    std::string out = "{\"format\":\"latentverse.observation/1\",\"id\":" + quoted(id)
+        + ",\"kind\":" + quoted(g.module.kind(e->kind).name)
+        + ",\"parent\":" + (e->parent ? quoted(e->parent->id) : "null")
+        + ",\"property\":" + quoted(property) + ",\"unit\":" + quoted(r.unit)
+        + ",\"origin\":" + quoted(nameOf(v.origin)) + ",\"from\":" + quoted(r.from);
+    if (!v.is()) out += ",\"value\":null,\"none\":" + quoted(v.none);
+    else out += ",\"value\":" + (v.isText || !v.list.empty() ? written(v, true) : finiteNumber(v.number));
+    if (!v.note.empty()) out += ",\"note\":" + quoted(v.note);
+    if (known.dice >= 0) out += ",\"dice\":" + finiteNumber(known.dice);
+    if (e->given.count(property) && !e->stated.count(property)) out += ",\"kept\":" + quoted(g.kept);
+    out += ",\"reads\":" + arrayOf(known.asked, [&](const std::string& a) {
+        const auto dot = a.rfind('.');
+        return "{\"id\":" + quoted(dot == std::string::npos ? id : a.substr(0, dot))
+            + ",\"property\":" + quoted(dot == std::string::npos ? a : a.substr(dot + 1)) + "}";
+    });
+    return out + "}\n";
 }
 
 // All entries, or one with its parent and all below it.
@@ -225,6 +350,7 @@ Read fromLines(const Module& module, const std::string& text) {
             }
             if (!id || id->kind != Json::Text || id->text.empty()) throw std::runtime_error("an id is missing");
             Statement s{id->text, id->text == module.root ? "" : ids.stated.at(id->text).parent, {}, {}, {}, {}};
+            if (s.id == module.root && j.find("parent")) throw std::runtime_error("the root cannot have a parent");
             const Kinds is = s.kind = ids.kindOf(s.id);
             if (!is) throw std::runtime_error(s.id + " belongs to " + s.parent + ", and " + (ids.kindOf(s.parent) ? "nothing grows out of that" : "nobody knows that"));
             std::vector<Kinds> may; // what it can be there

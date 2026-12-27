@@ -6,7 +6,7 @@ The graph behind [Splativerse](https://github.com/splativerse/splativerse). It b
 - Nothing is changed in place. Whoever says something new says it under their own name, and what follows from it is worked out again.
 - It knows nothing of stars, planets or plants. Plugins bring those along, as modules.
 
-One number is enough for a whole graph. What appears at a place depends on that seed and the names on the way there. A module says what kinds of entries there are. [A family over some generations](family/family.cpp) is the example, with ten rules. Star systems are a larger one, in [bodies](https://github.com/splativerse/bodies).
+A graph can contain authored entries, generated entries or both. With the same rules and stated inputs, a seed reproduces the same draws for each entry and property. Modules define which kinds can exist and how they relate. [A family over some generations](family/family.cpp) is the example, with ten rules. Star systems are a larger one, in [bodies](https://github.com/splativerse/bodies).
 
 ```sh
 cmake -B build && cmake --build build && ctest --test-dir build
@@ -14,9 +14,56 @@ cmake -B build && cmake --build build && ctest --test-dir build
 ./build/family 3 --set c1.genes=bb --why c1.c1.eyes
 ```
 
+## A scene with no domain modules
+
+Build the `scene` target with C++17 and CMake. It links the [local scene code](scene/scene.cpp) and the graph. An application that only wants graph evaluation can still link `graph` alone.
+
+```sh
+./build/scene --schema
+echo '{"id":"room","kind":"scene","asset":"showcase/minimal"}' | ./build/scene --resolve room
+```
+
+The local graph has a root frame named `world` and named scenes. A scene inherits its parent's origin or supplies all three offsets `x`, `y` and `z` in metres. Its source is one logical `asset` or `generator` ID. Resolution checks the selected path and returns a source observation. The host decides how to materialize it. The graph never launches a generator or opens an asset file.
+
+Use `--path ID` to inspect the placement hierarchy from the implicit frame to an entry. A rule with a nonzero `targets` mask declares a single reference by ID. Reading the rule checks existence and target kind. The path reports these references alongside each entry without following them as parents. The schema exports their permitted target kinds. A module defines any stronger conditions, such as whether two entries may reference one another.
+
+The host can register an engine's vocabulary. For example, with a sibling Ray checkout, inspect the same graph with Ray's rendering and simulation forms.
+
+```sh
+./build/scene --register ray "$(../ray/build/ray --forms)" --schema | python3 schema.py > scene.html
+```
+
+Each line supplies a form followed by any field names the engine advertises. The export keeps these declarations under `capabilities`, separate from world kinds. An advertised form says nothing about which entities exist. A field list can be partial.
+In C++, call `registerCapabilities` before installing consumers. An extension that declares `{Requirement::Capability, "ray", "physics"}` fails registration if the provider or form is absent. Independent modules can operate with no engine present.
+
+## Inspect the registered graph
+
+The executable exports the vocabulary assembled for that run. The family example below uses the common `graph::run` interface. The local scene resolver has its own commands, including `--path` and `--resolve`.
+
+```sh
+./build/family --schema > family-schema.json
+python3 schema.py < family-schema.json > family-schema.html
+./build/family 3 --inspect c1.eyes
+./build/family 3 --set c1.eyes=green --inspect c1.eyes
+```
+
+`--schema` emits one JSON object without generating a population.
+Its format version describes the export. The module version describes its generation rules.
+In C++, use `schemaOf(module, &providers)` to include a point registry, or `schemaOf(module)` without one.
+
+- `root`, `kinds` and `edges` describe legal parent and child kinds. Each generated relationship names a count rule and ID prefix. Explicit attachments need neither. The module's `presence` rule decides which candidates exist and `order` sorts siblings.
+- `properties` gives each rule's applicable kinds, unit, stated numeric range when declared, explanation, optional output part and conditional output flag. A missing bound is unbounded. `conversions` lists unit factors. `placing` lists statements that pin a generated candidate.
+- `providers` lists transient properties, their applicable kinds, units and footprint support. Provider callbacks and rule formulas remain executable code.
+- `mutations` describes the core input model. Each application chooses which operations to expose. `state` applies a statement to input before graph construction. Read the input again to recompute what follows. Keeping a world preserves its membership and retained draws. There is no general in-place edit API.
+
+`--inspect ID.NAME` reports the resolved value, parent, origin and direct property reads recorded by `Ask` for that evaluation.
+An observed dependency is conditional on this input. Setting the result directly can remove every read.
+Use the ordinary JSON Lines output for actual entries and their parent IDs, and `--why` for a human explanation.
+Validating arbitrary C++ rules still requires evaluating them.
+
 ## What a module brings
 
-A module is one `graph::Module` ([graph.h](graph.h)), filled in C++:
+A `graph::Module` ([graph.h](graph.h)) holds the assembled vocabulary. Several independent extensions can register against it. A repository can supply several extensions.
 
 - **kinds:** the root's kind first. Each names what grows out of it: a kind, the property that says how many may begin there, and the letter for their ids: `c1.c2` is the second child of the first. Several kinds may grow side by side. A kind may grow out of itself, as people do. Then a rule has to end it.
 - **rules:** the table of properties. A row has a name, a unit, the kinds that have it, its odds or relation with the source, and a formula.
@@ -50,6 +97,44 @@ One entry stands on each line as JSON, each with what grew out of it behind it.
 - **`least` and `most`** beside `"value":null` are limits: the value is drawn once, from the part of its odds that lies within them.
 - **`kept`** with a date in the first line keeps all entries and drawn values as they are, also under a later version.
 - **What nobody knows** beside a stated value, such as `source`, comes out again word for word.
+
+## Named children and point queries
+
+A module can declare what it needs with `Module::extend`. Supply a unique extension name, its requirements and an installation callback. Register prerequisites first. The graph checks required kinds, directed parent-child relationships, properties with exact units and capability forms by provider before invoking the callback on a copy. A failed check or a thrown exception leaves the original module unchanged. Register only module data inside the callback. Side effects outside the copy cannot be rolled back.
+The schema exports these declarations under `extensions`. They concern the schema itself. A property that exists but has no value on one instance still satisfies registration.
+
+Applications can extend a copy of a module before constructing a graph.
+`module.attach({bit, "scene"}, parents)` registers a kind for explicitly named children.
+Choose a free single bit and a mask of legal parents. Include the new bit in the mask to permit nested instances.
+Register the new kind's rules, including the module's presence and sort properties, and make sure its checks handle the new kind.
+An empty growth count generates no entries and reserves no numbered IDs.
+A named child supplies `id`, `kind` and a `parent` (the root by default).
+The graph rejects duplicate kind names and bits, unknown parent bits and invalid parent relationships in JSON Lines.
+
+For generated children, first register a parent count rule, then call `module.offer({bit, "cloud"}, parents, "cloud-count", "cloud")`.
+The prefix reserves numbered child IDs within those parents. Supply a bounded nonnegative integer count, a presence rule for each candidate and the other rules for its kind.
+A candidate may ask about the parent's facts before making a seeded draw. Return `Value::nothing(reason)` from the presence rule when it has no place.
+Use stable names for each independent draw. A kept graph retains its list of entries, so adding a generator does not populate it retroactively.
+Both registration helpers compose an ordinary C++ module before construction. No native libraries are loaded from world files.
+
+Use [sample.h](sample.h) for properties that vary with the observer's point or time.
+`Graph::get` remains the source of facts for an entry. Sampling leaves those facts and the saved graph unchanged.
+
+```cpp
+graph::Providers rules;
+rules.add({"example.local-x", "m", kinds, [](graph::Sample& s, graph::Entry&) {
+    return s.point.metres[0];
+}});
+graph::Sample at(g, rules, {frameId, {3, 0, 0}, 12, 0});
+const auto& value = at.get(targetId, "example.local-x");
+```
+
+- Register qualified names once, with a unit, applicable kinds and a callback. A provider that supports an area must opt in and document its statistic. The last two point arguments are seconds from the module's epoch and footprint radius in metres.
+- The point's frame and the target can differ. A module defines its frames and transformations. Providers can request other properties with `s.get(id, name)` and facts with `s.graph.get(entry, name)`.
+- Check `value.is()` before reading the result. Missing providers, incompatible kinds and unsupported footprints give `Value::nothing(reason)`. Unknown or absent entries, invalid requests, duplicate registrations and dependency cycles raise exceptions.
+- Finish registration before sampling. Keep the module, graph and providers alive through every request. Each sample memoizes by target and property. References to answers live until that sample ends. Use separate graphs for concurrent workers because evaluating graph facts can populate caches.
+
+[The sample test](family/sample.cpp) exercises this without a renderer or a planetary module.
 
 ## Tests
 
