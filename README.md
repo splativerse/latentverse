@@ -6,7 +6,7 @@ The graph behind [Splativerse](https://github.com/splativerse/splativerse). It b
 - Nothing is changed in place. Whoever says something new says it under their own name, and what follows from it is worked out again.
 - It knows nothing of stars, planets or plants. Plugins bring those along, as modules.
 
-One number is enough for a whole graph. What appears at a place depends on that seed and the names on the way there. A module says what kinds of entries there are. [A family over some generations](family/family.cpp) is the example, with ten rules. Star systems are a larger one, in [bodies](https://github.com/splativerse/bodies).
+A graph can contain authored entries, generated entries or both. With the same rules and stated inputs, a seed reproduces the same draws for each entry and property. Modules define which kinds can exist and how they relate. [A family over some generations](family/family.cpp) is the example, with ten rules. Star systems are a larger one, in [bodies](https://github.com/splativerse/bodies).
 
 ```sh
 cmake -B build && cmake --build build && ctest --test-dir build
@@ -38,8 +38,7 @@ In C++, call `registerCapabilities` before installing consumers. An extension th
 
 ## Inspect the registered graph
 
-The executable exports its own module. A separate schema file would go stale.
-The following commands use the family example. Every application using `graph::run` has the same switches.
+The executable exports the vocabulary assembled for that run. The family example below uses the common `graph::run` interface. The local scene resolver has its own commands, including `--path` and `--resolve`.
 
 ```sh
 ./build/family --schema > family-schema.json
@@ -55,7 +54,7 @@ In C++, use `schemaOf(module, &providers)` to include a point registry, or `sche
 - `root`, `kinds` and `edges` describe legal parent and child kinds. Each generated relationship names a count rule and ID prefix. Explicit attachments need neither. The module's `presence` rule decides which candidates exist and `order` sorts siblings.
 - `properties` gives each rule's applicable kinds, unit, stated numeric range when declared, explanation, optional output part and conditional output flag. A missing bound is unbounded. `conversions` lists unit factors. `placing` lists statements that pin a generated candidate.
 - `providers` lists transient properties, their applicable kinds, units and footprint support. Provider callbacks and rule formulas remain executable code.
-- `mutations` describes the core input model. `state` applies a statement to input before graph construction. Read the input again to recompute what follows. Keeping a world preserves its membership and retained draws. There is no general in-place edit API.
+- `mutations` describes the core input model. Each application chooses which operations to expose. `state` applies a statement to input before graph construction. Read the input again to recompute what follows. Keeping a world preserves its membership and retained draws. There is no general in-place edit API.
 
 `--inspect ID.NAME` reports the resolved value, parent, origin and direct property reads recorded by `Ask` for that evaluation.
 An observed dependency is conditional on this input. Setting the result directly can remove every read.
@@ -101,7 +100,7 @@ One entry stands on each line as JSON, each with what grew out of it behind it.
 
 ## Named children and point queries
 
-A module can declare what it needs with `Module::extend`. Supply a unique extension name, its requirements and an installation callback. Register prerequisites first. The graph checks kind names, directed parent-child relationships and property names with exact units before invoking the callback on a copy. A failed check or a thrown exception leaves the original module unchanged. Register only module data inside the callback. Side effects outside the copy cannot be rolled back.
+A module can declare what it needs with `Module::extend`. Supply a unique extension name, its requirements and an installation callback. Register prerequisites first. The graph checks required kinds, directed parent-child relationships, properties with exact units and capability forms by provider before invoking the callback on a copy. A failed check or a thrown exception leaves the original module unchanged. Register only module data inside the callback. Side effects outside the copy cannot be rolled back.
 The schema exports these declarations under `extensions`. They concern the schema itself. A property that exists but has no value on one instance still satisfies registration.
 
 Applications can extend a copy of a module before constructing a graph.
