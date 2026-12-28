@@ -55,8 +55,9 @@ font:inherit;padding:8px 12px}tr[hidden]{display:none}
     table(["Source kinds", "Relationship", "Target kinds"],
           ((", ".join(p["kinds"]), p["name"], ", ".join(p["targets"])) for p in s["properties"] if p.get("targets")))
     print('</section><h2 id="modules">Extension requirements</h2><section>')
-    table(["Extension", "Requires", "Kind or provider", "Name or child", "Unit"],
-          ((ext["name"], r["type"], r["kind"], r["name"], r["unit"]) for ext in s["extensions"] for r in ext["requires"]))
+    table(["Extension", "Requires", "Kind or provider", "Name or child", "Unit", "Required fields"],
+          ((ext["name"], r["type"], r["kind"], r["name"], r["unit"], ", ".join(r.get("fields", [])))
+           for ext in s["extensions"] for r in ext["requires"]))
     print('</section><h2 id="capabilities">Engine capabilities</h2><section>')
     table(["Provider", "Form", "Advertised fields"],
           ((p["provider"], f["name"], ", ".join(f["fields"]) or "—")

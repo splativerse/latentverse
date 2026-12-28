@@ -212,7 +212,8 @@ std::string schemaOf(const Module& m, const Providers* providers) {
         const auto required = arrayOf(extension.second, [](const Requirement& need) {
             const auto type = need.type == Requirement::Node ? "kind" : need.type == Requirement::Edge ? "edge" : need.type == Requirement::Capability ? "capability" : "property";
             return "{\"type\":" + quoted(type) + ",\"kind\":" + quoted(need.kind)
-                + ",\"name\":" + quoted(need.name) + ",\"unit\":" + quoted(need.unit) + "}";
+                + ",\"name\":" + quoted(need.name) + ",\"unit\":" + quoted(need.unit)
+                + (need.fields.empty() ? "" : ",\"fields\":" + arrayOf(need.fields, quoted)) + "}";
         });
         return "{\"name\":" + quoted(extension.first) + ",\"requires\":" + required + "}";
     });

@@ -38,16 +38,32 @@ void Module::registerCapabilities(const std::string& provider, Forms forms) {
         throw std::invalid_argument("empty or duplicate capability registration " + provider);
 }
 
+bool Module::supports(const std::string& provider, const std::string& form,
+                      const std::vector<std::string>& fields) const {
+    const auto p = capabilities.find(provider);
+    if (p == capabilities.end()) return false;
+    const auto found = p->second.find(form);
+    if (found == p->second.end()) return false;
+    const auto& offered = found->second;
+    return std::all_of(fields.begin(), fields.end(), [&](const auto& field) {
+        return !field.empty() && std::find(offered.begin(), offered.end(), field) != offered.end();
+    });
+}
+
 void Module::extend(const std::string& name, const std::vector<Requirement>& needs,
                     const std::function<void(Module&)>& install) {
     if (name.empty() || extensions.count(name)) throw std::invalid_argument("invalid or duplicate extension " + name);
     for (const auto& need : needs) {
         if (need.type == Requirement::Capability) {
-            const auto provider = capabilities.find(need.kind);
-            if (provider == capabilities.end() || !provider->second.count(need.name))
-                throw std::invalid_argument(name + " needs capability " + need.kind + "." + need.name);
+            const auto path = need.kind + "." + need.name;
+            if (!supports(need.kind, need.name))
+                throw std::invalid_argument(name + " needs capability " + path);
+            for (const auto& field : need.fields)
+                if (!supports(need.kind, need.name, {field}))
+                    throw std::invalid_argument(name + " needs capability field " + path + "." + field);
             continue;
         }
+        if (!need.fields.empty()) throw std::invalid_argument(name + " requires fields on a non-capability");
         const auto k = std::find_if(kinds.begin(), kinds.end(), [&](const Kind& value) { return value.name == need.kind; });
         if (k == kinds.end()) throw std::invalid_argument(name + " needs kind " + need.kind);
         if (need.type == Requirement::Edge) {

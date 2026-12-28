@@ -103,6 +103,15 @@ One entry stands on each line as JSON, each with what grew out of it behind it.
 A module can declare what it needs with `Module::extend`. Supply a unique extension name, its requirements and an installation callback. Register prerequisites first. The graph checks required kinds, directed parent-child relationships, properties with exact units and capability forms by provider before invoking the callback on a copy. A failed check or a thrown exception leaves the original module unchanged. Register only module data inside the callback. Side effects outside the copy cannot be rolled back.
 The schema exports these declarations under `extensions`. They concern the schema itself. A property that exists but has no value on one instance still satisfies registration.
 
+Use `module.supports("engine", "shape", {"centre", "scale"})` to check an
+optional adapter before loading it. An adapter that depends on both fields
+also declares `{Requirement::Capability, "engine", "shape", {}, {"centre", "scale"}}`
+in its requirements. The fourth argument is the property unit, unused
+here. Both fields must belong to the same form. Additional fields are
+allowed. Omit the list when presence of the form alone suffices.
+The schema shows the required subset under `extensions[].requires[].fields`
+and the provider's full offer under `capabilities[].forms[].fields`.
+
 Applications can extend a copy of a module before constructing a graph.
 `module.attach({bit, "scene"}, parents)` registers a kind for explicitly named children.
 Choose a free single bit and a mask of legal parents. Include the new bit in the mask to permit nested instances.

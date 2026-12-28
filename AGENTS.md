@@ -10,6 +10,8 @@ in their providers and hosts.
 - Validate extension requirements before publication. Check missing
   dependencies, independent registration order, explanatory traces,
   missing values and the smallest local scene without domain modules.
+  If an adapter reads particular fields, declare them on its capability
+  requirement. Test a partial offer as well as an absent provider.
 - Tools may consume graph data through the host. Graph documents describe
   data and capabilities. Keep Python execution, file permissions and
   command registration outside graph evaluation. See the

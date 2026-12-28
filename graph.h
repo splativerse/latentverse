@@ -85,6 +85,7 @@ struct Requirement {
     enum Type { Node, Edge, Property, Capability };
     Type type;
     std::string kind, name = {}, unit = {}; // edge: parent and child. Capability: provider and form
+    std::vector<std::string> fields = {};  // required subset of a capability's advertised fields
 };
 
 // All that a subject brings along. The names in it are its own.
@@ -113,6 +114,8 @@ struct Module {
     using Forms = std::map<std::string, std::vector<std::string>>;
     std::map<std::string, Forms> capabilities;
     void registerCapabilities(const std::string& provider, Forms forms);
+    bool supports(const std::string& provider, const std::string& form,
+                  const std::vector<std::string>& fields = {}) const;
     std::map<std::string, std::vector<Requirement>> extensions;
     void extend(const std::string& name, const std::vector<Requirement>& needs,
                 const std::function<void(Module&)>& install);

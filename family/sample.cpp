@@ -62,6 +62,15 @@ int main() {
     host.registerCapabilities("engine", {{"shape", {}}, {"physics", {}}});
     host.extend("moving", required, count);
     check(installed == 1, "engine requirements satisfied");
+    auto partial = family();
+    partial.registerCapabilities("engine", {{"shape", {"centre","scale","tint"}}, {"physics", {"spin"}}});
+    check(partial.supports("engine", "shape", {"scale","centre"}) &&
+          !partial.supports("engine", "shape", {"centre","spin"}), "fields belong to their own form");
+    check(refuses([&] { partial.extend("motion", {{R::Capability,"engine","shape",{},{"spin"}}}, count); })
+          && installed == 1 && partial.extensions.empty(), "missing field blocked before installation");
+    partial.extend("resize", {{R::Capability,"engine","shape",{},{"centre","scale"}}}, count);
+    check(installed == 2 && schemaOf(partial).find(R"("fields":["centre","scale"])") != std::string::npos,
+          "export the required subset independently of advertised fields");
     installed = 0;
     other.extend("guest", {{R::Node, "founder"}, {R::Edge, "founder", "child"}, {R::Property, "child", "born", "year"}}, count);
     check(installed == 1 && refuses([&]{ other.extend("guest", {}, count); }), "installed twice");
