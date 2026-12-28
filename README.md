@@ -143,6 +143,26 @@ const auto& value = at.get(targetId, "example.local-x");
 - Check `value.is()` before reading the result. Missing providers, incompatible kinds and unsupported footprints give `Value::nothing(reason)`. Unknown or absent entries, invalid requests, duplicate registrations and dependency cycles raise exceptions.
 - Finish registration before sampling. Keep the module, graph and providers alive through every request. Each sample memoizes by target and property. References to answers live until that sample ends. Use separate graphs for concurrent workers because evaluating graph facts can populate caches.
 
+### Inspect a measurement
+
+`sample.inspect(target, name)` returns an observation. Its `value` is the
+same object returned by `sample.get(target, name)`. The explicit status
+distinguishes a measured zero from an unknown value, a missing provider,
+an inapplicable target or an unsupported request. An existing provider
+returning `Value::nothing` defaults to unknown. Providers can return
+`Observation::absent` with a more precise status and a reason.
+
+The host may identify the resolved graph with both `Point::reality` and
+`Point::revision`. These are labels supplied by the host. Graph selection
+and verifying that a saved address belongs to that graph remain host
+responsibilities. `radius` bounds the footprint. The optional positive
+`resolutionM` requests a spatial filter. A provider must explicitly
+advertise support for each. For example, a hundred-metre footprint can
+be sampled with two-metre filters. The reported resolution describes the
+filter actually used. Absolute uncertainty is in the provider's unit.
+Leave it absent unless the model supplies an estimate. The optional
+validity description records limits on interpretation.
+
 [The sample test](family/sample.cpp) exercises this without a renderer or a planetary module.
 
 ## Tests

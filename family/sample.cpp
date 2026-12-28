@@ -20,6 +20,14 @@ int main() {
         return 2 * s.get(e.id, "test.x").number;
     }});
     p.add({"other.radius", "m", person, [](Sample& s, Entry&) { return s.point.radius; }, true});
+    p.add({"test.empty", "", person, [](Sample&, Entry&) { return Value::nothing("not measured"); }});
+    p.add({"test.area", "m", person, [](Sample& s, Entry&) {
+        Observation out = 0.;
+        out.uncertainty = 0.;
+        out.resolutionM = s.point.resolutionM;
+        out.validity = "uniform field";
+        return out;
+    }, true, true, "1", "mean"});
     p.add({"test.loop", "", person, [](Sample& s, Entry& e) { return s.get(e.id, "test.loop"); }});
     const auto refuses = [](auto f) {
         try { f(); } catch (const std::logic_error&) { return true; }
@@ -78,6 +86,16 @@ int main() {
     Sample a(g, p, {id, {3, 0, 0}});
     check(a.get(id, "other.twice").number == 6 && a.get(id, "test.x").number == 3 && calls == 1, "one request, one evaluation");
     check(!a.get(id, "absent.x").is(), "no provider");
+    check(a.inspect(id, "absent.x").status == Status::Missing &&
+          a.inspect(id, "test.empty").status == Status::Unknown &&
+          a.inspect("guest1", "test.x").status == Status::Inapplicable, "distinct unavailable observations");
+    Sample patch(g, p, {id, {}, 0, 100, 2, "local", "1"});
+    const auto& area = patch.inspect(id, "test.area");
+    check(area.status == Status::Available && area.value.number == 0 && area.uncertainty == 0 &&
+          area.resolutionM == 2 && patch.point.radius == 100 && patch.point.revision == "1", "zero and footprint");
+    check(patch.inspect(id, "other.radius").status == Status::Unsupported, "unsupported resolution");
+    check(refuses([&] { Sample bad(g,p,{id,{},0,0,-1}); }), "invalid resolution");
+    check(refuses([&] { Sample bad(g,p,{id,{},0,0,{},"local"}); }), "incomplete reference");
     check(refuses([&]{ p.add(*p.find("test.x")); }), "duplicate name");
     check(refuses([&]{ a.get(id, "test.loop"); }), "cycle");
     check(refuses([&]{ Sample invalid(g, p, {"missing"}); }), "missing frame");

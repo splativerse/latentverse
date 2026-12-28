@@ -221,8 +221,15 @@ std::string schemaOf(const Module& m, const Providers* providers) {
     out += providers ? arrayOf(providers->registered(), [&](const auto& pair) {
         const auto& p = pair.second;
         return "{\"name\":" + quoted(p.name) + ",\"kinds\":" + names(p.kinds) + ",\"unit\":" + quoted(p.unit)
-            + ",\"footprints\":" + flag(p.footprints) + "}";
+            + ",\"footprints\":" + flag(p.footprints) + ",\"acceptsResolution\":" + flag(p.acceptsResolution)
+            + ",\"revision\":" + quoted(p.revision) + ",\"method\":" + quoted(p.method) + "}";
     }) : "[]";
+    if (providers) {
+        const std::vector<Status> states{Status::Available, Status::Unknown, Status::Missing,
+                                         Status::Inapplicable, Status::Unsupported};
+        out += R"(,"sample":{"position":"m","seconds":"s","radius":"m","resolutionM":"m","uncertainty":"provider unit","status":)"
+             + arrayOf(states, [](Status state) { return quoted(nameOf(state)); }) + "}";
+    }
     // These are core operations on input, distinct from a module's rules.
     out += R"(,"mutations":{"inPlace":false,"state":"ID.NAME=VALUE","kept":{"addEntries":false,"retainDraws":true},"recompute":"follows"})";
     return out + "}\n";

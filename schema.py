@@ -63,8 +63,9 @@ font:inherit;padding:8px 12px}tr[hidden]{display:none}
           ((p["provider"], f["name"], ", ".join(f["fields"]) or "—")
            for p in s.get("capabilities", []) for f in p["forms"]))
     print('</section><h2 id="providers">Point providers</h2><section>')
-    table(["Provider", "Target kinds", "Unit", "Support"],
-          ((p["name"], ", ".join(p["kinds"]), p["unit"], "Point and area" if p["footprints"] else "Point")
+    table(["Provider", "Target kinds", "Unit", "Support", "Filter", "Revision", "Method"],
+          ((p["name"], ", ".join(p["kinds"]), p["unit"], "Point and area" if p["footprints"] else "Point",
+            "Adjustable" if p.get("acceptsResolution") else "—", p.get("revision", ""), p.get("method", ""))
            for p in s["providers"]))
     print('</section><h2 id="updates">Input changes</h2><section>')
     table(["Operation", "Contract"], ((k, json.dumps(v, ensure_ascii=False) if not isinstance(v, str) else v)
