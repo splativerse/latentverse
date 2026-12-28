@@ -5,6 +5,7 @@
 // Read again, only what is stated counts, and the rest is worked out anew. A
 // bare value, "NAME":2, is a stated one, and "NAME":"2 UNIT" brings its unit.
 #include "graph.h"
+#include "json_string.h"
 #include "sample.h"
 #include <algorithm>
 #include <charconv>
@@ -20,14 +21,7 @@ std::string shortest(double x) {
     char text[40];
     return {text, std::to_chars(text, text + sizeof text, x).ptr};
 }
-std::string quoted(const std::string& s) {
-    std::string out = "\"";
-    for (const char c : s) {
-        if (c == '"' || c == '\\') out += '\\';
-        if (static_cast<unsigned char>(c) < 32) { char code[8]; std::snprintf(code, sizeof code, "\\u%04x", c); out += code; } else out += c;
-    }
-    return out + '"';
-}
+using detail::quoted;
 
 // What a person may write, in the unit of the table.
 double toUnit(const Module& module, const std::string& property, const std::string& from, const std::string& to) {

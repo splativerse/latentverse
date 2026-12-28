@@ -5,6 +5,7 @@
 // all is looked through: a value that is just that, or if none is, those that contain it.
 // A graph works out only what somebody asks for, so conditions that need much come last.
 #include "graph.h"
+#include "json_string.h"
 #include <algorithm>
 #include <atomic>
 #include <charconv>
@@ -49,7 +50,9 @@ struct Part { std::vector<Hit> hits; std::vector<char> equal; };      // equal: 
 
 enum class Holds { No, Loosely, Firmly };
 Holds holds(const Module& module, const Condition& c, const Value& v, char& equal) {
-    if (!v.is() || !v.list.empty() || v.whole) return Holds::No;
+    // A provider can cache private data alongside a public scalar.
+    if (!v.is()) return Holds::No;
+    if (!v.list.empty()) throw std::runtime_error("Search requires a scalar value for " + c.name);
     const bool nothing = v.isText ? v.text.empty() || std::count(module.nothing.begin(), module.nothing.end(), v.text) : v.number == 0;
     if (c.sign.empty()) return nothing ? Holds::No : Holds::Firmly;
     if (!v.isText) {
@@ -126,7 +129,9 @@ std::string search(const Module& module, std::vector<Query> queries, const Read&
                 const auto tell = [&](Entry& of, const std::string& name, const std::string& as) {
                     if (name == "kind" || !of.rules->count(name) || !told.insert(as).second) return;
                     const Value& v = g.get(of, name);
-                    if (v.is() && v.list.empty() && !v.whole) hit.values += (hit.values.empty() ? "" : ",") + ("\"" + as + "\":") + (v.isText ? "\"" + v.text + "\"" : plain(v.number));
+                    if (!v.is() || !v.list.empty()) return;
+                    if (!hit.values.empty()) hit.values += ',';
+                    hit.values += detail::quoted(as) + ":" + (v.isText ? detail::quoted(v.text) : plain(v.number));
                 };
                 for (const std::string& name : module.tells) tell(*e, name, name);
                 for (const Condition& c : q.conditions) tell(c.root ? g.root() : *e, c.name, (c.root ? module.root + "." : "") + c.name);
@@ -162,11 +167,13 @@ std::string search(const Module& module, std::vector<Query> queries, const Read&
                 for (size_t i = 0; i < strict.size(); ++i) stays = stays && (h.firm[i] || (q.conditions[i].sign == "!=" ? strict[i] : !strict[i]));
                 if (!stays) continue;
                 ++here;
-                if (++bodies <= most) rows += "{\"found\":\"" + q.name + "\",\"seed\":" + std::to_string(one ? in.seed : k + 1) + ",\"id\":\"" + h.id + "\",\"kind\":\"" + h.kind + "\",\"values\":{" + h.values + "}}\n";
+                if (++bodies <= most) rows += "{\"found\":" + detail::quoted(q.name) + ",\"seed\":" + std::to_string(one ? in.seed : k + 1)
+                    + ",\"id\":" + detail::quoted(h.id) + ",\"kind\":" + detail::quoted(h.kind) + ",\"values\":{" + h.values + "}}\n";
             }
             graphs += here > 0;
         }
-        out += rows + "{\"query\":\"" + q.name + "\",\"conditions\":\"" + q.text + "\",\"looked\":" + std::to_string(seeds) + ",\"bodies\":" + std::to_string(bodies) + ",\"systems\":" + std::to_string(graphs) + "}\n";
+        out += rows + "{\"query\":" + detail::quoted(q.name) + ",\"conditions\":" + detail::quoted(q.text)
+            + ",\"looked\":" + std::to_string(seeds) + ",\"bodies\":" + std::to_string(bodies) + ",\"systems\":" + std::to_string(graphs) + "}\n";
     }
     return out;
 }

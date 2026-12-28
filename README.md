@@ -83,6 +83,8 @@ A formula gets an `Ask` and asks for what it needs: `a("mass")` of its own entry
 
 `find("c1.c2")` works out only the way there and what the rules ask for. Printing works out all of it.
 
+A seed search matches and returns public scalar values even when a provider caches an internal calculation on the same value. Missing values cannot match. Use an explicit comparison such as `amount=0` or `flag=no` to find zero or a negative answer. A predicate on a list reports an error. Search results never include the private calculation.
+
 ## The form
 
 One entry stands on each line as JSON, each with what grew out of it behind it.

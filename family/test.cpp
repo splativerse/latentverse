@@ -66,6 +66,29 @@ int main() try {
         refuses("There is no property hats", [] { queryOf(family(), "hats>2"); }), refuses("There is no property founder.lived", [] { queryOf(family(), "founder.lived"); });
         refuses("needs a number", [] { queryOf(family(), "age<old"); }), refuses("is no condition", [] { queryOf(family(), "age=>3"); }), refuses("needs a condition", [] { queryOf(family(), " "); });
     }
+    {
+        Module m;
+        m.root = "sample";
+        m.kinds = {{1, "sample"}};
+        const auto run = [&](bool cache, const std::string& query) {
+            const auto value = [cache](Value v) {
+                if (cache) v.whole = std::make_shared<std::string>("private");
+                return [v](Ask&) { return v; };
+            };
+            m.rules = {{"flag", "", 1, "", value("no")}, {"amount", "", 1, "", value(0.)},
+                       {"absent", "", 1, "", value(Value::nothing("unavailable"))},
+                       {"label", "", 1, "", value("a\"b")}, {"pair", "", 1, "", value(std::vector<double>{1,2})}};
+            m.tells = {"flag","amount","label","absent","pair"};
+            return search(m, {queryOf(m,query)}, {}, 1, {}, 1);
+        };
+        const auto hit = run(true, "flag=no amount=0");
+        check(hit == run(false, "flag=no amount=0"), "private data changed the public search result");
+        check(hit.find(R"("values":{"flag":"no","amount":0,"label":"a\"b"})") != std::string::npos,
+              "scalar projection did not preserve the public values");
+        for (const auto* query : {"absent=0", "flag", "amount", "flag=yes", "amount>0"})
+            check(run(true,query).find("\"bodies\":0") != std::string::npos, query);
+        refuses("scalar value for pair", [&] { run(true, "pair=1"); });
+    }
     check(deep > 0, "nobody has great-grandchildren");
     check(brown > people * .7 && brown < people * .8, "brown eyes are not three in four");
     std::printf("%ld people, %.1f %% with brown eyes\n", people, 100. * double(brown) / double(people));
