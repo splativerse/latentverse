@@ -45,7 +45,7 @@ bool heavy(const Module& module, const std::set<std::string>& parts, const Condi
 }
 
 // What one graph gives for one query.
-struct Hit { std::string id, kind, values; std::vector<char> firm; }; // firm: for each condition with a word, whether it holds in the strict sense
+struct Hit { std::string id, kind, values, units; std::vector<char> firm; }; // firm: for each condition with a word, whether it holds in the strict sense
 struct Part { std::vector<Hit> hits; std::vector<char> equal; };      // equal: whether any value was just the word
 
 enum class Holds { No, Loosely, Firmly };
@@ -115,7 +115,7 @@ std::string search(const Module& module, std::vector<Query> queries, const Read&
             part.equal.assign(q.conditions.size(), 0);
             for (Entry* e : g.entries()) {
                 if (!g.there(*e)) continue;
-                Hit hit{e->id, module.kind(e->kind).name, {}, {}};
+                Hit hit{e->id, module.kind(e->kind).name, {}, {}, {}};
                 bool stays = true;
                 for (size_t i = 0; i < q.conditions.size() && stays; ++i) {
                     const Condition& c = q.conditions[i];
@@ -130,7 +130,11 @@ std::string search(const Module& module, std::vector<Query> queries, const Read&
                     if (name == "kind" || !of.rules->count(name) || !told.insert(as).second) return;
                     const Value& v = g.get(of, name);
                     if (!v.is() || !v.list.empty()) return;
-                    if (!hit.values.empty()) hit.values += ',';
+                    if (!hit.values.empty()) {
+                        hit.values += ',';
+                        hit.units += ',';
+                    }
+                    hit.units += detail::quoted(as) + ":" + detail::quoted(of.rules->at(name)->unit);
                     hit.values += detail::quoted(as) + ":" + (v.isText ? detail::quoted(v.text) : plain(v.number));
                 };
                 for (const std::string& name : module.tells) tell(*e, name, name);
@@ -168,7 +172,7 @@ std::string search(const Module& module, std::vector<Query> queries, const Read&
                 if (!stays) continue;
                 ++here;
                 if (++bodies <= most) rows += "{\"found\":" + detail::quoted(q.name) + ",\"seed\":" + std::to_string(one ? in.seed : k + 1)
-                    + ",\"id\":" + detail::quoted(h.id) + ",\"kind\":" + detail::quoted(h.kind) + ",\"values\":{" + h.values + "}}\n";
+                    + ",\"id\":" + detail::quoted(h.id) + ",\"kind\":" + detail::quoted(h.kind) + ",\"values\":{" + h.values + "},\"units\":{" + h.units + "}}\n";
             }
             graphs += here > 0;
         }

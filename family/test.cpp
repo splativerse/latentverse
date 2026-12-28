@@ -75,7 +75,7 @@ int main() try {
                 if (cache) v.whole = std::make_shared<std::string>("private");
                 return [v](Ask&) { return v; };
             };
-            m.rules = {{"flag", "", 1, "", value("no")}, {"amount", "", 1, "", value(0.)},
+            m.rules = {{"flag", "", 1, "", value("no")}, {"amount", "m", 1, "", value(0.)},
                        {"absent", "", 1, "", value(Value::nothing("unavailable"))},
                        {"label", "", 1, "", value("a\"b")}, {"pair", "", 1, "", value(std::vector<double>{1,2})}};
             m.tells = {"flag","amount","label","absent","pair"};
@@ -85,6 +85,8 @@ int main() try {
         check(hit == run(false, "flag=no amount=0"), "private data changed the public search result");
         check(hit.find(R"("values":{"flag":"no","amount":0,"label":"a\"b"})") != std::string::npos,
               "scalar projection did not preserve the public values");
+        check(hit.find(R"("units":{"flag":"","amount":"m","label":""})") != std::string::npos,
+              "search lost the unit of a public scalar");
         for (const auto* query : {"absent=0", "flag", "amount", "flag=yes", "amount>0"})
             check(run(true,query).find("\"bodies\":0") != std::string::npos, query);
         refuses("scalar value for pair", [&] { run(true, "pair=1"); });
