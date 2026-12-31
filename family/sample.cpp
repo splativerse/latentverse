@@ -104,5 +104,35 @@ int main() {
     check(!b.get(id, "test.x").is() && b.get(id, "other.radius").number == 4, "point-only provider");
     Sample c(g, p, {id, {7, 0, 0}});
     check(c.get(id, "test.x").number == 7 && calls == 2, "no reuse across points");
+    {
+        int version=0;
+        Providers rules;
+        rules.add({"test.variable","m",person,[&](Sample&,Entry&) { return double(version); }});
+        rules.add({"test.partial","m",person,[](Sample&,Entry&) { return std::vector<double>{1,NAN}; }});
+        SampleAudit audit(g,2,1);
+        Sample first(g,rules,{id});
+        first.get(id,"test.variable");
+        ++version;
+        check(first.get(id,"test.variable").number==0,"observer changed cached answer");
+        check(Sample(g,rules,{id}).get(id,"test.variable").number==1,"changed answer refused");
+        Sample(g,rules,{id}).get(id,"test.variable");
+        ++version;
+        Sample(g,rules,{id,{},1}).get(id,"test.variable");
+        Sample(g,rules,{id,{1,0,0}}).get(id,"test.variable");
+        Sample(g,rules,{id}).get(id,"test.variable");
+        check(audit.evaluations==6 && audit.cacheHits==1 && audit.repeated==3 &&
+              audit.changed==2 && audit.untracked==1,"bounded observation counts");
+        check(audit.examples.size()==1 && audit.examples[0].before.value.number==0 &&
+              audit.examples[0].after.value.number==1,"changed observation evidence");
+        {
+            SampleAudit nested(g);
+            Sample(g,rules,{id}).get(id,"test.variable");
+            Sample(g,rules,{id}).get(id,"test.partial");
+            Sample(g,rules,{id}).get(id,"test.partial");
+            check(nested.evaluations==3 && nested.repeated==1 && !nested.changed,"nested or partial answer");
+        }
+        Sample(g,rules,{id}).get(id,"test.variable");
+        check(audit.repeated==4 && audit.changed==2,"outer observer lost");
+    }
     return bad != 0;
 }

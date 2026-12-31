@@ -184,3 +184,21 @@ See [family/sample.cpp](family/sample.cpp) for a complete example and [checks.h]
 ## License
 
 [MIT](LICENSE)
+
+### Audit a bounded group of point queries
+
+Scope a `graph::SampleAudit audit(graph)` around the operation to examine.
+The observer watches completed provider calls on this thread and graph.
+Read `evaluations`, `cacheHits`, `repeated`, `changed` and `untracked` on the
+observer. The default limits are 4,096 distinct keys and 16 change examples.
+The optional second and third constructor arguments override those limits.
+
+A second evaluation at the same target, provider, frame, position, time,
+radius, resolution, reality and revision counts as a repeat. Changed
+answers keep the before and after observations in `examples`. This includes
+public values, observation metadata, provider revision and units. Opaque
+payloads are deliberately excluded. The latest answer continues through
+the graph normally. A cached read within one sample counts separately.
+A change indicates a difference across evaluations. Its cause may be upstream.
+Providers that apply explicit overrides should also report the author and
+affected identities in their own result.
